@@ -70,11 +70,11 @@ async function loadUsers() {
             <td>${escapeHtml(u.email)}</td>
             <td><span class="pill pill-info">${roleLabels[u.role] || u.role}</span></td>
             <td>${u.status === "active" ? '<span class="pill pill-success">Active</span>' : '<span class="pill pill-neutral">Inactive</span>'}</td>
-            <td>${u.created_at ? u.created_at.split(" ")[0] : "—"}</td>
+            <td>${u.created_at ? String(u.created_at).slice(0, 10) : "—"}</td>
             <td class="text-end">
-                <button class="btn btn-sm btn-outline-secondary" data-edit-user="${Number(u.id)}">Edit</button>
-                <button class="btn btn-sm btn-outline-warning" onclick="resetPassword(${u.id})">Reset Password</button>
-                ${u.id != currentUser.id ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteUser(${u.id})">Delete</button>` : ""}
+                <button class="btn btn-sm btn-outline-secondary" data-edit-user="${escapeHtml(String(u.id))}">Edit</button>
+                <button class="btn btn-sm btn-outline-warning" data-reset-user="${escapeHtml(String(u.id))}">Reset Password</button>
+                ${String(u.id) !== String(currentUser.id) ? `<button class="btn btn-sm btn-outline-danger" data-delete-user="${escapeHtml(String(u.id))}">Delete</button>` : ""}
             </td>
         </tr>
     `,
@@ -84,9 +84,19 @@ async function loadUsers() {
     button.addEventListener("click", () =>
       openEditModal(
         data.users.find(
-          (user) => Number(user.id) === Number(button.dataset.editUser),
+          (user) => String(user.id) === String(button.dataset.editUser),
         ),
       ),
+    );
+  });
+  tbody.querySelectorAll("[data-reset-user]").forEach((button) => {
+    button.addEventListener("click", () =>
+      resetPassword(button.dataset.resetUser),
+    );
+  });
+  tbody.querySelectorAll("[data-delete-user]").forEach((button) => {
+    button.addEventListener("click", () =>
+      deleteUser(button.dataset.deleteUser),
     );
   });
 }
@@ -198,7 +208,7 @@ async function deleteUser(id) {
   )
     return;
 
-  const res = await fetch(`../api/users.php?id=${id}`, { method: "DELETE" });
+  const res = await fetch(`../api/users.php?id=${encodeURIComponent(id)}`, { method: "DELETE" });
   const data = await res.json();
 
   if (data.success) {
