@@ -1,0 +1,11 @@
+Options -Indexes
+
+# Block access to hidden files and directories (.git, .gitignore, .env, etc.)
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# Block access to local config templates
+<FilesMatch "(?i)\.example$">
+    Require all denied
+</FilesMatch>

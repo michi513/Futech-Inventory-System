@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Screen Types — Futech Inventory System</title>
+    <link href="vendor/bootstrap.min.css" rel="stylesheet" />
+
+    <link rel="stylesheet" href="css/theme.css?v=codes1" />
+  </head>
+  <body>
+    <div id="appShell"></div>
+
+    <div class="main-content">
+      <div class="topbar">
+        <div>
+          <p class="breadcrumb"><i class="ti ti-home"></i> Home</p>
+          <h1 class="page-title">Screen Types</h1>
+          <p class="page-description">
+            Specifications shared by your individual screen units.
+          </p>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+          <div class="user-chip">
+            <div class="user-avatar" id="topbarUserAvatar"></div>
+            <div>
+              <p class="user-name" id="topbarUserName"></p>
+              <p class="user-role" id="topbarUserRole"></p>
+            </div>
+          </div>
+          <button class="btn btn-sm btn-outline-secondary" id="logoutBtn">
+            Log Out
+          </button>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="card-flat mb-3">
+        <div
+          class="d-flex flex-wrap gap-2 justify-content-between align-items-center"
+        >
+          <div class="search-box" style="max-width: 300px; width: 100%">
+            <i class="ti ti-search"></i>
+            <input
+              type="text"
+              class="form-control"
+              id="searchInput"
+              placeholder="Search by screen type, category, or OS"
+            />
+          </div>
+          <button class="btn-brand" id="addModelBtn">Add Screen Type</button>
+        </div>
+      </div>
+
+      <!-- Table -->
+      <div class="table-flat">
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Screen Type</th>
+                <th>Prefix</th>
+                <th>Operating System</th>
+                <th>Category</th>
+                <th>Size</th>
+                <th>Displays</th>
+                <th>Touch</th>
+                <th>Orientation</th>
+                <th>Indoor/Outdoor</th>
+                <th>Total Units</th>
+                <th>In Stock</th>
+                <th>Deployed</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="modelsTableBody">
+              <tr>
+                <td colspan="13" class="text-center text-muted py-4">
+                  Loading...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add/Edit Model Modal -->
+    <div class="modal fade" id="modelModal" tabindex="-1">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="modelModalTitle">Add Screen Type</h5>
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+            ></button>
+          </div>
+          <div class="modal-body">
+            <div id="modalError" class="alert alert-danger d-none"></div>
+            <form id="modelForm">
+              <input type="hidden" id="modelId" />
+              <div class="row g-3">
+                <div class="col-6">
+                  <label class="form-label">Screen Type *</label>
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="modelName"
+                    required
+                  />
+                </div>
+                <div class="col-6">
+                  <label class="form-label" for="serialPrefix"
+                    >Serial Prefix</label
+                  >
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="serialPrefix"
+                    maxlength="16"
+                    placeholder="e.g. DP (auto if blank)"
+                    style="text-transform: uppercase"
+                  />
+                  <div class="form-text">
+                    Used for auto serials like DP-2026-0001
+                  </div>
+                </div>
+                <div class="col-6">
+                  <label class="form-label">Operating System</label>
+                  <select class="form-select" id="osId">
+                    <option value="">— Select —</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label">Category</label>
+                  <select class="form-select" id="categoryId">
+                    <option value="">— Select —</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label">Screen Size</label>
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="screenSize"
+                    placeholder="e.g. 55 inch"
+                  />
+                </div>
+                <div class="col-6">
+                  <label class="form-label">Screen Displays</label>
+                  <select class="form-select" id="screenDisplays">
+                    <option value="single">Single</option>
+                    <option value="dual">Dual</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label">Touch Capability</label>
+                  <select class="form-select" id="touchCapability">
+                    <option value="non_touch">Non-touch</option>
+                    <option value="touch">Touch</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label">Orientation</label>
+                  <select class="form-select" id="orientation">
+                    <option value="landscape">Landscape</option>
+                    <option value="portrait">Portrait</option>
+                    <option value="both">Both</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label">Indoor / Outdoor</label>
+                  <select class="form-select" id="indoorOutdoor">
+                    <option value="indoor">Indoor</option>
+                    <option value="outdoor">Outdoor</option>
+                    <option value="both">Both</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label">Reorder Level</label>
+                  <input
+                    type="number"
+                    class="form-control"
+                    id="reorderLevel"
+                    value="0"
+                    min="0"
+                  />
+                </div>
+                <div class="col-12">
+                  <label class="form-label">Notes</label>
+                  <textarea class="form-control" id="notes" rows="2"></textarea>
+                </div>
+              </div>
+            </form>
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-bs-dismiss="modal"
+            >
+              Cancel
+            </button>
+            <button type="button" class="btn btn-primary" id="saveModelBtn">
+              Save Screen Type
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="vendor/bootstrap.bundle.min.js"></script>
+    <script src="js/shell.js?v=codes1"></script>
+    <script src="js/dashboard.js?v=codes1"></script>
+  </body>
+</html>

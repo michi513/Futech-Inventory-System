@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Dashboard — FuTECH Inventory</title>
+    <link rel="stylesheet" href="vendor/bootstrap.min.css" />
+    <link rel="stylesheet" href="css/theme.css?v=codes1" />
+  </head>
+  <body data-page="dashboard">
+    <a href="#pageContent" class="skip-link">Skip to content</a>
+    <div id="appShell"></div>
+    <main class="main-content" id="pageContent">
+      <header class="topbar">
+        <div>
+          <p class="breadcrumb">Workspace / Dashboard</p>
+          <h1 class="page-title">Dashboard</h1>
+          <p class="page-description">
+            A clear view of your screens, movements and repairs.
+          </p>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+          <button type="button" class="btn-brand d-none" id="primaryAction">
+            Add Unit
+          </button>
+          <div class="user-chip">
+            <div class="user-avatar" id="topbarUserAvatar"></div>
+            <div>
+              <p class="user-name" id="topbarUserName"></p>
+              <p class="user-role" id="topbarUserRole"></p>
+            </div>
+          </div>
+          <button class="btn btn-outline-secondary" id="logoutBtn">
+            Log Out
+          </button>
+        </div>
+      </header>
+      <div
+        id="appFeedback"
+        class="d-none"
+        role="status"
+        aria-live="polite"
+      ></div>
+      <div id="pageBody">
+        <div class="empty-state">Loading your inventory…</div>
+      </div>
+    </main>
+    <div
+      class="modal fade"
+      id="workModal"
+      tabindex="-1"
+      aria-labelledby="workTitle"
+    >
+      <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <div>
+              <h2 class="modal-title fs-5" id="workTitle"></h2>
+              <p class="form-intro mb-0" id="workIntro"></p>
+            </div>
+            <button
+              class="btn-close"
+              type="button"
+              data-bs-dismiss="modal"
+              aria-label="Close"
+            ></button>
+          </div>
+          <form id="workForm">
+            <div class="modal-body">
+              <div
+                class="alert alert-danger d-none"
+                id="workError"
+                role="alert"
+              ></div>
+              <div class="form-grid" id="workFields"></div>
+            </div>
+            <div class="modal-footer">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                data-bs-dismiss="modal"
+              >
+                Cancel</button
+              ><button class="btn btn-primary" id="saveWorkBtn" type="submit">
+                Save
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    <div
+      class="modal fade"
+      id="detailModal"
+      tabindex="-1"
+      aria-labelledby="detailTitle"
+    >
+      <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <div>
+              <p class="eyebrow mb-1">SCREEN RECORD</p>
+              <h2 class="modal-title fs-5" id="detailTitle"></h2>
+            </div>
+            <button
+              class="btn-close"
+              type="button"
+              data-bs-dismiss="modal"
+              aria-label="Close"
+            ></button>
+          </div>
+          <div class="modal-body" id="detailBody"></div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-bs-dismiss="modal"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="vendor/bootstrap.bundle.min.js"></script>
+    <script src="js/shell.js?v=codes1"></script>
+    <script src="vendor/qrcodegen.js?v=codes1"></script>
+    <script src="js/unit_codes.js?v=codes1"></script>
+    <script src="js/inventory.js?v=codes1"></script>
+  </body>
+</html>

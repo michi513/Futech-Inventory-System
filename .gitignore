@@ -1,0 +1,36 @@
+# Local configuration & secrets
+.env
+.env.*
+!.env.example
+includes/config.local.php
+
+# Logs & runtime files
+*.log
+error_log
+php_errors.log
+
+# Database backups & dumps (keep tracked schema/migrations)
+*.bak
+*.tmp
+*.sql.gz
+*.sql.zip
+database/*backup*.sql
+database/*dump*.sql
+
+# Dependency directories (keep self-hosted public/vendor/)
+/vendor/
+node_modules/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor / IDE files
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~

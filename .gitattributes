@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+
+# Exclude bundled third-party libraries from GitHub language stats and diffs
+public/vendor/* linguist-vendored

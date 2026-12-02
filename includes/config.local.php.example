@@ -1,0 +1,10 @@
+<?php
+// Copy this file to includes/config.local.php and fill in your database credentials.
+// includes/config.local.php is ignored by Git and will never be committed.
+
+define("DB_HOST", "localhost");
+define("DB_NAME", "fis_db");
+define("DB_USER", "root");
+define("DB_PASS", "");
+define("DB_CHARSET", "utf8mb4");
+define("DB_TIMEZONE", "+08:00");
