@@ -104,7 +104,7 @@ const I = (() => {
     );
   }
   function field(name, label, value = "", type = "text", settings = {}) {
-    const attrs = `id="f_${name}" name="${name}" ${settings.required ? "required" : ""} ${settings.disabled ? "disabled" : ""} ${settings.max ? `maxlength="${settings.max}"` : ""}`;
+    const attrs = `id="f_${name}" name="${name}" ${settings.required ? "required" : ""} ${settings.disabled ? "disabled" : ""} ${settings.max ? `maxlength="${settings.max}"` : ""} ${settings.list ? `list="${esc(settings.list)}"` : ""} ${settings.placeholder ? `placeholder="${esc(settings.placeholder)}"` : ""}`;
     let input =
       type === "select"
         ? `<select class="form-select" ${attrs}>${value}</select>`
@@ -173,7 +173,7 @@ const I = (() => {
   }
   function filters() {
     const qs = new URLSearchParams(location.search);
-    return `<div class="card-flat filter-bar"><div><label for="search">Search / Scan</label><div class="scan-input-group"><input id="search" class="form-control" placeholder="${page === "sales" ? "Scan QR/barcode, serial, customer or contact" : "Scan QR/barcode, serial number or asset tag"}" maxlength="250" autocomplete="off"><button type="button" class="btn btn-outline-secondary" id="scanFocusBtn" title="Clear and focus for handheld QR/barcode scanner">Scan</button></div></div><div><label for="modelFilter">Screen Type</label><select id="modelFilter" class="form-select">${options(models, qs.get("model_id"), "model_name", "All Screen Types")}</select></div><div><label for="statusFilter">${page === "sales" ? "Repairs" : "Status"}</label><select id="statusFilter" class="form-select">${page === "sales" ? '<option value="">All Sold Screens</option><option value="open">With Open Repairs</option>' : '<option value="">All Statuses</option>' + enums(["in_stock", "on_demo", "deployed", "under_repair", "sold", "retired"], qs.get("status"))}</select></div><div><label for="locationFilter">Current Location</label><select id="locationFilter" class="form-select">${options(locations, qs.get("location_id"), "name", "All Locations")}</select></div></div><div id="batchBar" class="batch-bar d-none"></div><div id="tableHost"></div><div class="record-count" id="recordCount"></div>`;
+    return `<div class="card-flat filter-bar"><div><label for="search">Search / Scan</label><div class="scan-input-group"><input id="search" class="form-control" placeholder="${page === "sales" ? "Scan QR/barcode, serial, customer or contact" : "Scan QR/barcode, serial, asset tag, model or specs"}" maxlength="250" autocomplete="off"><button type="button" class="btn btn-outline-secondary" id="scanFocusBtn" title="Clear and focus for handheld QR/barcode scanner">Scan</button></div></div><div><label for="modelFilter">Screen Type</label><select id="modelFilter" class="form-select">${options(models, qs.get("model_id"), "model_name", "All Screen Types")}</select></div><div><label for="statusFilter">${page === "sales" ? "Repairs" : "Status"}</label><select id="statusFilter" class="form-select">${page === "sales" ? '<option value="">All Sold Screens</option><option value="open">With Open Repairs</option>' : '<option value="">All Statuses</option>' + enums(["in_stock", "on_demo", "deployed", "under_repair", "sold", "retired"], qs.get("status"))}</select></div><div><label for="locationFilter">Current Location</label><select id="locationFilter" class="form-select">${options(locations, qs.get("location_id"), "name", "All Locations")}</select></div></div><div id="batchBar" class="batch-bar d-none"></div><div id="tableHost"></div><div class="record-count" id="recordCount"></div>`;
   }
   function renderBatchBar() {
     const bar = $("batchBar");
@@ -426,7 +426,38 @@ const I = (() => {
         "Received / Purchase Date",
         u.purchase_date,
         "date",
-      );
+      ) +
+      section("HARDWARE SPECIFICATIONS (OPTIONAL)") +
+      field("processor", "Processor / CPU", u.processor, "text", {
+        max: 150,
+        list: "dl_processor",
+        placeholder: "e.g., Intel Core i5 or Rockchip RK3588",
+      }) +
+      field("ram", "RAM", u.ram, "text", {
+        max: 50,
+        list: "dl_ram",
+        placeholder: "e.g., 8GB",
+      }) +
+      field("storage_capacity", "Storage Capacity", u.storage_capacity, "text", {
+        max: 50,
+        list: "dl_storage",
+        placeholder: "e.g., 128GB",
+      }) +
+      field("os_version", "OS Version", u.os_version, "text", {
+        max: 100,
+        list: "dl_os_version",
+        placeholder: "e.g., Windows 11 Pro or Android 13",
+      }) +
+      field("architecture", "Architecture", u.architecture, "text", {
+        max: 50,
+        list: "dl_architecture",
+        placeholder: "e.g., x64 (64-bit) or ARM64 (64-bit)",
+      }) +
+      `<datalist id="dl_processor">${["Intel Core i3", "Intel Core i5", "Intel Core i7", "Intel Celeron", "Intel N100", "Rockchip RK3568", "Rockchip RK3588", "Amlogic A311D", "ARM Cortex-A55"].map((v) => `<option value="${esc(v)}"></option>`).join("")}</datalist>` +
+      `<datalist id="dl_ram">${["2GB", "4GB", "6GB", "8GB", "16GB", "32GB"].map((v) => `<option value="${esc(v)}"></option>`).join("")}</datalist>` +
+      `<datalist id="dl_storage">${["16GB", "32GB", "64GB", "128GB", "256GB", "512GB", "1TB"].map((v) => `<option value="${esc(v)}"></option>`).join("")}</datalist>` +
+      `<datalist id="dl_architecture">${["x64 (64-bit)", "x86 (32-bit)", "ARM64 (64-bit)", "ARM32 (32-bit)"].map((v) => `<option value="${esc(v)}"></option>`).join("")}</datalist>` +
+      `<datalist id="dl_os_version"></datalist>`;
     form(
       id ? "Edit Screen Details" : "Add Unit",
       "One physical screen, one serial number. Fields marked * are required.",
@@ -443,6 +474,11 @@ const I = (() => {
           condition_status: val("condition_status"),
           warranty_expiry: val("warranty_expiry") || null,
           purchase_date: val("purchase_date") || null,
+          processor: val("processor").trim() || null,
+          ram: val("ram").trim() || null,
+          storage_capacity: val("storage_capacity").trim() || null,
+          os_version: val("os_version").trim() || null,
+          architecture: val("architecture").trim() || null,
           feature_ids: Array.from(
             document.querySelectorAll(
               '#workFields input[name="feature_ids"]:checked',
@@ -455,11 +491,50 @@ const I = (() => {
         await api("units.php", id ? "PUT" : "POST", body);
       },
     );
+    const modelSel = document.querySelector('#workFields [name="item_model_id"]');
+    const osVersionInput = document.querySelector(
+      '#workFields [name="os_version"]',
+    );
+    const osVersionList = $("dl_os_version");
+    const syncOsVersionHints = () => {
+      if (!osVersionList || !osVersionInput) return;
+      const selectedModel = models.find(
+        (m) => String(m.id) === String(modelSel?.value || ""),
+      );
+      const osName = String(selectedModel?.os_name || "");
+      const windowsOpts = [
+        "Windows 10 Home",
+        "Windows 10 Pro",
+        "Windows 10 IoT Enterprise",
+        "Windows 11 Home",
+        "Windows 11 Pro",
+        "Windows 11 IoT Enterprise",
+      ];
+      const androidOpts = [
+        "Android 9",
+        "Android 10",
+        "Android 11",
+        "Android 12",
+        "Android 13",
+        "Android 14",
+      ];
+      let opts = [...windowsOpts, ...androidOpts];
+      let hint = "e.g., Windows 11 Pro or Android 13";
+      if (/windows/i.test(osName)) {
+        opts = windowsOpts;
+        hint = "e.g., Windows 11 Pro";
+      } else if (/android/i.test(osName)) {
+        opts = androidOpts;
+        hint = "e.g., Android 13";
+      }
+      osVersionList.innerHTML = opts
+        .map((v) => `<option value="${esc(v)}"></option>`)
+        .join("");
+      osVersionInput.placeholder = hint;
+    };
+    syncOsVersionHints();
     if (!id) {
       let serialReq = 0;
-      const modelSel = document.querySelector(
-        '#workFields [name="item_model_id"]',
-      );
       const serialInput = document.querySelector(
         '#workFields [name="serial_number"]',
       );
@@ -489,7 +564,12 @@ const I = (() => {
           if (regenBtn && reqId === serialReq) regenBtn.disabled = false;
         }
       };
-      if (modelSel) modelSel.onchange = () => fetchNextSerial(false);
+      if (modelSel) {
+        modelSel.onchange = () => {
+          syncOsVersionHints();
+          fetchNextSerial(false);
+        };
+      }
       if (regenBtn) regenBtn.onclick = () => fetchNextSerial(true);
       if (serialInput) {
         serialInput.oninput = () => {
@@ -498,6 +578,8 @@ const I = (() => {
           if (regenBtn) regenBtn.disabled = false;
         };
       }
+    } else if (modelSel) {
+      modelSel.onchange = syncOsVersionHints;
     }
   }
   async function saleForm(id) {
@@ -954,6 +1036,7 @@ const I = (() => {
     $("detailBody").innerHTML =
       `<div class="detail-summary"><div><strong>${esc(u.model_name)}</strong><div class="cell-secondary">Current location: ${esc(u.location_name || "Not recorded")}</div></div><div>${badge(u.status)} ${Number(u.open_repairs) > 0 ? `<span class="pill pill-repair">${u.open_repairs} open repairs</span>` : ""}</div></div><nav class="detail-tabs" aria-label="Screen details">${[
         ["overview", "Overview"],
+        ["specs", "Hardware Specs"],
         ["history", "History"],
         ["repairs", "Repairs"],
         ["sale", "Sale Details"],
@@ -1007,6 +1090,19 @@ const I = (() => {
         (window.UnitCodes ? window.UnitCodes.renderOverviewCard(u) : "") +
         (canEdit()
           ? `<div class="d-flex flex-wrap gap-2 mt-4"><button class="btn btn-outline-primary" data-act="move" data-id="${u.id}">Move Screen</button><button class="btn btn-outline-primary" data-act="repair" data-id="${u.id}">Log Repair</button><button class="btn btn-outline-secondary" data-act="edit" data-id="${u.id}">Edit Details</button><button class="btn btn-outline-secondary" data-act="sale" data-id="${u.id}">${u.sale_id ? "Edit Sale Details" : "Record Sale"}</button></div>`
+          : "");
+    } else if (tab === "specs") {
+      host.innerHTML =
+        '<div class="detail-grid">' +
+        detailItem("Operating System", u.os_name) +
+        detailItem("OS Version", u.os_version) +
+        detailItem("Processor / CPU", u.processor) +
+        detailItem("Architecture", u.architecture) +
+        detailItem("RAM", u.ram) +
+        detailItem("Storage Capacity", u.storage_capacity) +
+        "</div>" +
+        (canEdit()
+          ? `<div class="d-flex flex-wrap gap-2 mt-4"><button class="btn btn-outline-secondary" data-act="edit" data-id="${u.id}">Edit Hardware Specs</button></div>`
           : "");
     } else if (tab === "sale") {
       host.innerHTML = u.sale_id

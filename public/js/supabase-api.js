@@ -811,6 +811,11 @@
       asset_tag: u.asset_tag,
       condition_status: u.condition_status,
       color: u.color,
+      processor: u.processor ?? null,
+      ram: u.ram ?? null,
+      storage_capacity: u.storage_capacity ?? null,
+      os_version: u.os_version ?? null,
+      architecture: u.architecture ?? null,
       status: u.status,
       current_location_id: u.current_location_id,
       purchase_date: u.purchase_date,
@@ -931,6 +936,11 @@
             u.model_name,
             u.customer_name,
             u.contact_person,
+            u.processor,
+            u.ram,
+            u.storage_capacity,
+            u.os_version,
+            u.architecture,
           ].some((v) => String(v || "").toLowerCase().includes(search)),
         );
       }
