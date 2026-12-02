@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 includes/config.local.php
+public/js/supabase-config.js
 
 # Logs & runtime files
 *.log
