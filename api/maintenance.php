@@ -10,7 +10,7 @@ requireLogin();
 
 function repairSelect()
 {
-    return 'SELECT ml.*, reporter.name AS reported_by_name, iu.serial_number, iu.status AS screen_status, s.customer_name AS sale_customer, loc.name AS repair_location_name,
+    return 'SELECT ml.*, reporter.name AS reported_by_name, iu.asset_tag, iu.serial_number, iu.status AS screen_status, s.customer_name AS sale_customer, loc.name AS repair_location_name,
         m.model_name, m.screen_size, c.name AS category_name
         FROM maintenance_logs ml LEFT JOIN users reporter ON reporter.id = ml.reported_by
         JOIN item_units iu ON iu.id = ml.item_unit_id
@@ -43,8 +43,8 @@ function listRepairRecords($pdo)
         $search = inventoryText($_GET["search"] ?? "", "search", 150);
         if ($search !== null) {
             $where[] =
-                "(ml.issue_description LIKE ? OR ml.client_name LIKE ? OR iu.serial_number LIKE ? OR m.model_name LIKE ?)";
-            $params = array_merge($params, array_fill(0, 4, "%$search%"));
+                "(ml.issue_description LIKE ? OR ml.client_name LIKE ? OR iu.asset_tag LIKE ? OR iu.serial_number LIKE ? OR m.model_name LIKE ?)";
+            $params = array_merge($params, array_fill(0, 5, "%$search%"));
         }
     }
     $stmt = $pdo->prepare(
@@ -287,12 +287,13 @@ function saveRepairRecord($pdo, $input, $isEdit)
         $unitStatus = $fields["return_status"];
     }
     inventorySetUnitStatus($pdo, $unit, $unitStatus, "Repair #$id updated.");
+    $unitLabel = $unit["asset_tag"] ?: ($unit["serial_number"] ?: "#$unitId");
     inventoryActivity(
         $pdo,
         $isEdit ? "update" : "create",
         "maintenance_logs",
         $id,
-        "Repair #$id for {$unit["serial_number"]}: " .
+        "Repair #$id for $unitLabel: " .
             ($existing["repair_status"] ?? "new") .
             " to {$fields["repair_status"]}",
     );

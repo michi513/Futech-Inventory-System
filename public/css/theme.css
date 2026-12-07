@@ -1617,7 +1617,7 @@ body {
   }
 }
 
-/* ---------------- QR, Barcode, Scanner & Label Printing ---------------- */
+/* ---------------- QR, Scanner & Label Printing ---------------- */
 .scan-input-group,
 .serial-input-group {
   display: flex;
@@ -1776,6 +1776,45 @@ body {
   gap: 16px;
   align-items: stretch;
 }
+.unit-codes-qr-only {
+  align-items: center;
+}
+.unit-code-summary {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+.unit-code-summary-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: 0.4px;
+  overflow-wrap: anywhere;
+}
+.unit-code-summary-meta {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--brand);
+}
+.unit-code-summary-specs {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.unit-code-summary-serial {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
 .unit-code-box {
   background: #ffffff;
   border: 1px solid var(--border-color);
@@ -1860,13 +1899,170 @@ body {
   gap: 12px;
   overflow: hidden;
 }
-#labelPrintModal .sticker-qr-wrap svg,
-#labelPrintModal .sticker-barcode-wrap svg {
+#labelPrintModal .sticker-qr-wrap svg {
   display: block;
   width: 100%;
   height: 100%;
   max-width: 100%;
   max-height: 100%;
+}
+
+/* Public / Offline QR Specifications Page */
+.scan-page-shell {
+  min-height: 100vh;
+  background: #f5f7fb;
+  padding: 20px 16px 40px;
+}
+.scan-container {
+  max-width: 780px;
+  margin: 0 auto;
+}
+.scan-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.scan-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.scan-brand .logo-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--brand);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.scan-brand-title {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+.scan-brand-sub {
+  font-size: 11px;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.scan-card {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 22px;
+  box-shadow: 0 6px 24px rgba(16, 45, 78, 0.05);
+  margin-bottom: 16px;
+}
+.scan-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border-color);
+}
+.scan-asset-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+.scan-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: var(--brand);
+  margin: 18px 0 10px;
+}
+.scan-action-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Selected Screen Type Specifications Preview */
+.model-spec-preview {
+  background: #f6f9fc;
+  border: 1px solid #d6e4f2;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.model-spec-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+}
+.model-spec-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.model-spec-chip {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.model-spec-chip strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.model-spec-notes {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* QR Camera / Image Scanner Modal */
+#qrScannerModal {
+  z-index: 1065;
+}
+.qr-scanner-stage {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 4 / 3;
+  margin: 0 auto;
+  background: #0f172a;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+}
+#qrScannerVideo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.qr-scanner-frame {
+  position: absolute;
+  inset: 16%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.35);
+  pointer-events: none;
 }
 #labelPrintModal .sticker-a4 {
   width: 356px;

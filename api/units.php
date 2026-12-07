@@ -80,34 +80,21 @@ function saveScreen($pdo, $input, $edit)
         false,
     );
     if (!$edit) {
-        $autoSerial = !empty($input["auto_serial"]);
-        $rawSerial = $input["serial_number"] ?? null;
-        $isBlankSerial =
-            $rawSerial === null ||
-            (is_string($rawSerial) && trim($rawSerial) === "");
-        if ($autoSerial || $isBlankSerial) {
-            $generated = nextUnitSerial($pdo, $modelId, true);
-            $serialNumber = $generated["serial_number"];
-        } else {
-            $serialNumber = inventoryText(
-                $rawSerial,
-                "serial number",
-                100,
-                true,
-            );
-        }
+        $generated = nextUnitAssetTag($pdo, $modelId, true);
+        $assetTag = $generated["asset_tag"];
     } else {
-        $serialNumber = inventoryText(
-            $v("serial_number", ""),
-            "serial number",
-            100,
-            true,
-        );
+        $assetTag = $old["asset_tag"];
     }
+    $serialNumber = inventoryText(
+        $v("serial_number"),
+        "serial number",
+        100,
+        false,
+    );
     $values = [
         "item_model_id" => $modelId,
         "serial_number" => $serialNumber,
-        "asset_tag" => inventoryText($v("asset_tag"), "asset tag", 100),
+        "asset_tag" => $assetTag,
         "color" => inventoryText($v("color"), "color", 50),
         "condition_status" => inventoryEnum(
             $v("condition_status", "new"),
@@ -122,6 +109,22 @@ function saveScreen($pdo, $input, $edit)
             "warranty expiry",
         ),
     ];
+    $colsStmt = $pdo->query("SHOW COLUMNS FROM item_units");
+    $unitCols = $colsStmt ? $colsStmt->fetchAll(PDO::FETCH_COLUMN) : [];
+    foreach (
+        [
+            "processor" => ["processor / CPU", 150],
+            "ram" => ["RAM", 50],
+            "storage_capacity" => ["storage capacity", 50],
+            "os_version" => ["OS version", 100],
+            "architecture" => ["architecture", 50],
+        ]
+        as $hwCol => [$hwLabel, $hwLimit]
+    ) {
+        if (in_array($hwCol, $unitCols, true)) {
+            $values[$hwCol] = inventoryText($v($hwCol), $hwLabel, $hwLimit);
+        }
+    }
     if ($edit && $old["status"] === "sold") {
         $values["warranty_expiry"] = $old["warranty_expiry"];
     }
@@ -173,8 +176,14 @@ function saveScreen($pdo, $input, $edit)
     }
     foreach (
         [
-            "item_model_id" => ["item_models", "model_name", "screen_type"],
-            "current_location_id" => ["locations", "name", "current_location"],
+            "item_model_id" => [
+                "SELECT CASE WHEN screen_size IS NOT NULL AND TRIM(screen_size) <> '' THEN CONCAT(model_name, ' (', TRIM(screen_size), ')') ELSE model_name END FROM item_models WHERE id=?",
+                "screen_type",
+            ],
+            "current_location_id" => [
+                "SELECT name FROM locations WHERE id=?",
+                "current_location",
+            ],
         ]
         as $key => $config
     ) {
@@ -182,19 +191,13 @@ function saveScreen($pdo, $input, $edit)
             foreach (["from", "to"] as $side) {
                 $ref = $changes[$key][$side];
                 if ($ref) {
-                    $nameStmt = $pdo->prepare(
-                        "SELECT " .
-                            $config[1] .
-                            " FROM " .
-                            $config[0] .
-                            " WHERE id=?",
-                    );
+                    $nameStmt = $pdo->prepare($config[0]);
                     $nameStmt->execute([$ref]);
                     $changes[$key][$side] =
                         $nameStmt->fetchColumn() ?: "Not recorded";
                 }
             }
-            $changes[$config[2]] = $changes[$key];
+            $changes[$config[1]] = $changes[$key];
             unset($changes[$key]);
         }
     }
@@ -227,12 +230,14 @@ function saveScreen($pdo, $input, $edit)
         "item_units",
         $id,
         ($edit ? "Updated screen: " : "Added screen: ") .
-            $values["serial_number"],
+            $values["asset_tag"] .
+            ($values["serial_number"] ? " (S/N: {$values["serial_number"]})" : ""),
     );
     $pdo->commit();
     inventoryReply($edit ? 200 : 201, [
         "success" => true,
         "id" => $id,
+        "asset_tag" => $values["asset_tag"],
         "serial_number" => $values["serial_number"],
     ]);
 }
@@ -241,9 +246,9 @@ try {
     $pdo = getDBConnection();
     $method = $_SERVER["REQUEST_METHOD"];
     if ($method === "GET") {
-        if (($_GET["action"] ?? "") === "next_serial") {
+        if (in_array($_GET["action"] ?? "", ["next_asset_tag", "next_serial"], true)) {
             $modelId = inventoryId($_GET["model_id"] ?? null, "screen type");
-            $next = nextUnitSerial($pdo, $modelId, false);
+            $next = nextUnitAssetTag($pdo, $modelId, false);
             inventoryReply(200, array_merge(["success" => true], $next));
         } elseif (isset($_GET["id"])) {
             $stmt = $pdo->prepare(unitSelect() . " WHERE u.id=?");

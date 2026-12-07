@@ -92,6 +92,74 @@ const I = (() => {
         .join("")
     );
   }
+  const specLabels = {
+    touch: "Touch",
+    non_touch: "Non-touch",
+    indoor: "Indoor",
+    outdoor: "Outdoor",
+    both: "Indoor/Outdoor",
+    landscape: "Landscape",
+    portrait: "Portrait",
+    both_orientation: "Landscape/Portrait",
+  };
+  function orientationLabel(val) {
+    if (!val) return "";
+    if (val === "both") return "Landscape/Portrait";
+    return specLabels[val] || val;
+  }
+  function modelLabel(m) {
+    if (!m) return "";
+    const specs = [];
+    if (m.screen_size) specs.push(String(m.screen_size).trim());
+    if (m.category_name) specs.push(String(m.category_name).trim());
+    specs.push(m.screen_displays === "dual" ? "Dual" : "Single");
+    if (m.os_name) specs.push(String(m.os_name).trim());
+    if (m.touch_capability && specLabels[m.touch_capability]) {
+      specs.push(specLabels[m.touch_capability]);
+    }
+    if (m.orientation) {
+      specs.push(orientationLabel(m.orientation));
+    }
+    if (m.indoor_outdoor && specLabels[m.indoor_outdoor]) {
+      specs.push(specLabels[m.indoor_outdoor]);
+    }
+    return specs.length
+      ? `${m.model_name} — ${specs.join(" · ")}`
+      : m.model_name;
+  }
+  function modelOptions(items, value, blank = "— Select —") {
+    return (
+      `<option value="">${blank}</option>` +
+      items
+        .map(
+          (m) =>
+            `<option value="${Number(m.id)}" ${String(value) === String(m.id) ? "selected" : ""}>${esc(modelLabel(m))}</option>`,
+        )
+        .join("")
+    );
+  }
+  function unitPrimary(u) {
+    return (u && (u.asset_tag || u.serial_number)) || (u && u.id ? `#${u.id}` : "");
+  }
+  function unitOptionLabel(u) {
+    if (!u) return "";
+    const parts = [unitPrimary(u)];
+    if (u.asset_tag && u.serial_number) parts.push(`S/N: ${u.serial_number}`);
+    const modelPart = [u.model_name, u.screen_size].filter(Boolean).join(" ");
+    if (modelPart) parts.push(modelPart);
+    return parts.join(" · ");
+  }
+  function unitOptions(items, value, blank = "— Select —") {
+    return (
+      `<option value="">${blank}</option>` +
+      items
+        .map(
+          (u) =>
+            `<option value="${Number(u.id)}" ${String(value) === String(u.id) ? "selected" : ""}>${esc(unitOptionLabel(u))}</option>`,
+        )
+        .join("")
+    );
+  }
   function enums(values, value, blank = false) {
     return (
       (blank ? '<option value="">— Select —</option>' : "") +
@@ -155,7 +223,7 @@ const I = (() => {
     $("primaryAction").onclick = () => fn().catch(error);
   }
   function actions(u) {
-    return `<div class="table-actions"><button class="btn btn-sm btn-outline-secondary" data-act="view" data-id="${u.id}">View</button><button class="btn btn-sm btn-outline-primary" data-act="history" data-id="${u.id}">History</button>${canEdit() ? `<div class="dropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-label="More actions for ${esc(u.serial_number)}">•••</button><ul class="dropdown-menu dropdown-menu-end"><li><button class="dropdown-item" data-act="print-label" data-id="${u.id}">Print Label</button></li><li><button class="dropdown-item" data-act="edit" data-id="${u.id}">Edit Screen Details</button></li><li><button class="dropdown-item" data-act="move" data-id="${u.id}">Move Screen</button></li><li><button class="dropdown-item" data-act="repair" data-id="${u.id}">Log Repair</button></li><li><button class="dropdown-item" data-act="sale" data-id="${u.id}">${u.sale_id ? "Edit Sale Details" : "Record Sale"}</button></li></ul></div>` : `<button class="btn btn-sm btn-outline-secondary" data-act="print-label" data-id="${u.id}">Print</button>`}</div>`;
+    return `<div class="table-actions"><button class="btn btn-sm btn-outline-secondary" data-act="view" data-id="${u.id}">View</button><button class="btn btn-sm btn-outline-primary" data-act="history" data-id="${u.id}">History</button>${canEdit() ? `<div class="dropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-label="More actions for ${esc(unitPrimary(u))}">•••</button><ul class="dropdown-menu dropdown-menu-end"><li><button class="dropdown-item" data-act="print-label" data-id="${u.id}">Print QR Label</button></li><li><button class="dropdown-item" data-act="edit" data-id="${u.id}">Edit Screen Details</button></li><li><button class="dropdown-item" data-act="move" data-id="${u.id}">Move Screen</button></li><li><button class="dropdown-item" data-act="repair" data-id="${u.id}">Log Repair</button></li><li><button class="dropdown-item" data-act="sale" data-id="${u.id}">${u.sale_id ? "Edit Sale Details" : "Record Sale"}</button></li></ul></div>` : `<button class="btn btn-sm btn-outline-secondary" data-act="print-label" data-id="${u.id}">Print</button>`}</div>`;
   }
   function warranty(u) {
     let end = u.warranty_end || u.warranty_expiry,
@@ -173,7 +241,7 @@ const I = (() => {
   }
   function filters() {
     const qs = new URLSearchParams(location.search);
-    return `<div class="card-flat filter-bar"><div><label for="search">Search / Scan</label><div class="scan-input-group"><input id="search" class="form-control" placeholder="${page === "sales" ? "Scan QR/barcode, serial, customer or contact" : "Scan QR/barcode, serial, asset tag, model or specs"}" maxlength="250" autocomplete="off"><button type="button" class="btn btn-outline-secondary" id="scanFocusBtn" title="Clear and focus for handheld QR/barcode scanner">Scan</button></div></div><div><label for="modelFilter">Screen Type</label><select id="modelFilter" class="form-select">${options(models, qs.get("model_id"), "model_name", "All Screen Types")}</select></div><div><label for="statusFilter">${page === "sales" ? "Repairs" : "Status"}</label><select id="statusFilter" class="form-select">${page === "sales" ? '<option value="">All Sold Screens</option><option value="open">With Open Repairs</option>' : '<option value="">All Statuses</option>' + enums(["in_stock", "on_demo", "deployed", "under_repair", "sold", "retired"], qs.get("status"))}</select></div><div><label for="locationFilter">Current Location</label><select id="locationFilter" class="form-select">${options(locations, qs.get("location_id"), "name", "All Locations")}</select></div></div><div id="batchBar" class="batch-bar d-none"></div><div id="tableHost"></div><div class="record-count" id="recordCount"></div>`;
+    return `<div class="card-flat filter-bar"><div><label for="search">Search / Scan</label><div class="scan-input-group"><input id="search" class="form-control" placeholder="${page === "sales" ? "Scan QR, asset tag, serial, customer or contact" : "Scan QR, asset tag, serial, model or specs"}" maxlength="250" autocomplete="off"><button type="button" class="btn btn-outline-secondary" id="scanFocusBtn" title="Clear and focus for QR scanner">Scan</button></div></div><div><label for="modelFilter">Screen Type</label><select id="modelFilter" class="form-select">${modelOptions(models, qs.get("model_id"), "All Screen Types")}</select></div><div><label for="statusFilter">${page === "sales" ? "Repairs" : "Status"}</label><select id="statusFilter" class="form-select">${page === "sales" ? '<option value="">All Sold Screens</option><option value="open">With Open Repairs</option>' : '<option value="">All Statuses</option>' + enums(["in_stock", "on_demo", "deployed", "under_repair", "sold", "retired"], qs.get("status"))}</select></div><div><label for="locationFilter">Current Location</label><select id="locationFilter" class="form-select">${options(locations, qs.get("location_id"), "name", "All Locations")}</select></div></div><div id="batchBar" class="batch-bar d-none"></div><div id="tableHost"></div><div class="record-count" id="recordCount"></div>`;
   }
   function renderBatchBar() {
     const bar = $("batchBar");
@@ -217,7 +285,7 @@ const I = (() => {
           "Actions",
         ]
       : [
-          "Serial Number",
+          "Asset Tag / Serial",
           "Screen Type / Size",
           "Status",
           "Current Location",
@@ -226,7 +294,7 @@ const I = (() => {
           "Actions",
         ];
     $("tableHost").innerHTML =
-      `<div class="table-flat"><div class="table-responsive" tabindex="0" role="region" aria-label="${sold ? "Sold screens" : "Screen units"}"><table class="table align-middle"><thead><tr><th class="col-select"><input type="checkbox" class="form-check-input" id="selectAllVisible" aria-label="Select all visible screens"></th>${heads.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((u) => `<tr><td class="col-select"><input type="checkbox" class="form-check-input unit-select-cb" data-id="${u.id}" aria-label="Select ${esc(u.serial_number)}" ${selectedUnitIds.has(Number(u.id)) ? "checked" : ""}></td>${sold ? `<td><strong>${esc(u.serial_number)}</strong><div class="cell-secondary">${esc(u.model_name)} · ${esc(u.screen_size || "Size not recorded")}</div></td><td><strong>${esc(u.customer_name)}</strong><div class="cell-secondary">${esc(u.contact_person)}<br>${esc(u.contact_number)}</div></td><td>${esc(u.installation_location || "Not recorded")}</td><td>${esc(u.location_name || "Not recorded")}</td><td>${esc(warranty(u))}</td><td class="cell-issue">${u.current_issue ? esc(u.current_issue) : "No open issues"}${u.repair_status ? `<div class="mt-1">${badge(u.repair_status)}</div>` : ""}${Number(u.open_repairs) > 1 ? `<div class="cell-secondary">${u.open_repairs} open repairs</div>` : ""}</td><td>${day(u.last_repaired)}</td>` : `<td><strong>${esc(u.serial_number)}</strong><div class="cell-secondary">${esc(u.asset_tag || "No asset tag")}</div></td><td>${esc(u.model_name)}<div class="cell-secondary">${esc(u.screen_size || "Size not recorded")} · ${u.screen_displays === "dual" ? "Dual" : "Single"}</div></td><td>${badge(u.status)}</td><td>${esc(u.location_name || "Not recorded")}</td><td>${esc(labels[u.condition_status] || u.condition_status)}</td><td>${Number(u.open_repairs) > 0 ? `<span class="pill pill-repair">${u.open_repairs} open</span>` : "No open repairs"}</td>`}<td>${actions(u)}</td></tr>`).join("") || `<tr><td colspan="${heads.length + 1}" class="empty-state">No screens match these filters.</td></tr>`}</tbody></table></div></div>`;
+      `<div class="table-flat"><div class="table-responsive" tabindex="0" role="region" aria-label="${sold ? "Sold screens" : "Screen units"}"><table class="table align-middle"><thead><tr><th class="col-select"><input type="checkbox" class="form-check-input" id="selectAllVisible" aria-label="Select all visible screens"></th>${heads.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((u) => `<tr><td class="col-select"><input type="checkbox" class="form-check-input unit-select-cb" data-id="${u.id}" aria-label="Select ${esc(unitPrimary(u))}" ${selectedUnitIds.has(Number(u.id)) ? "checked" : ""}></td>${sold ? `<td><strong>${esc(unitPrimary(u))}</strong><div class="cell-secondary">${u.serial_number ? `S/N: ${esc(u.serial_number)} · ` : ""}${esc(u.model_name)} · ${esc(u.screen_size || "Size not recorded")}</div></td><td><strong>${esc(u.customer_name)}</strong><div class="cell-secondary">${esc(u.contact_person)}<br>${esc(u.contact_number)}</div></td><td>${esc(u.installation_location || "Not recorded")}</td><td>${esc(u.location_name || "Not recorded")}</td><td>${esc(warranty(u))}</td><td class="cell-issue">${u.current_issue ? esc(u.current_issue) : "No open issues"}${u.repair_status ? `<div class="mt-1">${badge(u.repair_status)}</div>` : ""}${Number(u.open_repairs) > 1 ? `<div class="cell-secondary">${u.open_repairs} open repairs</div>` : ""}</td><td>${day(u.last_repaired)}</td>` : `<td><strong>${esc(unitPrimary(u))}</strong><div class="cell-secondary">${u.serial_number ? `S/N: ${esc(u.serial_number)}` : "No serial recorded"}</div></td><td>${esc(u.model_name)}<div class="cell-secondary">${esc(u.screen_size || "Size not recorded")} · ${u.screen_displays === "dual" ? "Dual" : "Single"}</div></td><td>${badge(u.status)}</td><td>${esc(u.location_name || "Not recorded")}</td><td>${esc(labels[u.condition_status] || u.condition_status)}</td><td>${Number(u.open_repairs) > 0 ? `<span class="pill pill-repair">${u.open_repairs} open</span>` : "No open repairs"}</td>`}<td>${actions(u)}</td></tr>`).join("") || `<tr><td colspan="${heads.length + 1}" class="empty-state">No screens match these filters.</td></tr>`}</tbody></table></div></div>`;
     syncSelectAll(rows);
     const selectAll = $("selectAllVisible");
     if (selectAll) {
@@ -296,7 +364,53 @@ const I = (() => {
         loadScreens().catch(error);
       }, 280);
     };
+    const handleScannedCode = async (raw) => {
+      const parsed = window.UnitCodes
+        ? window.UnitCodes.parseScannedCode(raw)
+        : String(raw || "").trim()
+          ? { type: "code", code: String(raw || "").trim() }
+          : null;
+      if (!parsed) {
+        pageNumber = 1;
+        await loadScreens();
+        return;
+      }
+      if (parsed.type === "id") {
+        $("search").value = "";
+        await view(parsed.id, "overview");
+        return;
+      }
+      if (parsed.type === "code") {
+        const d = await api(
+          "units.php?search=" + encodeURIComponent(parsed.code),
+        );
+        const needle = parsed.code.toLowerCase();
+        const exact = (d.units || []).find(
+          (u) =>
+            (u.asset_tag && u.asset_tag.trim().toLowerCase() === needle) ||
+            (u.serial_number &&
+              u.serial_number.trim().toLowerCase() === needle),
+        );
+        if (exact) {
+          $("search").value = "";
+          await view(exact.id, "overview");
+          return;
+        }
+        $("search").value = parsed.code;
+      }
+      pageNumber = 1;
+      await loadScreens();
+    };
     $("scanFocusBtn").onclick = () => {
+      if (
+        window.UnitCodes &&
+        typeof window.UnitCodes.openScannerModal === "function"
+      ) {
+        window.UnitCodes.openScannerModal((code) => {
+          handleScannedCode(code).catch(error);
+        });
+        return;
+      }
       const input = $("search");
       const hadValue = input.value !== "";
       input.value = "";
@@ -310,42 +424,8 @@ const I = (() => {
       if (e.key !== "Enter") return;
       e.preventDefault();
       clearTimeout(timer);
-      const raw = $("search").value;
-      const parsed = window.UnitCodes
-        ? window.UnitCodes.parseScannedCode(raw)
-        : raw.trim()
-          ? { type: "code", code: raw.trim() }
-          : null;
-      if (!parsed) {
-        pageNumber = 1;
-        loadScreens().catch(error);
-        return;
-      }
       try {
-        if (parsed.type === "id") {
-          $("search").value = "";
-          await view(parsed.id, "overview");
-          return;
-        }
-        if (parsed.type === "code") {
-          const d = await api(
-            "units.php?search=" + encodeURIComponent(parsed.code),
-          );
-          const needle = parsed.code.toLowerCase();
-          const exact = (d.units || []).find(
-            (u) =>
-              (u.serial_number &&
-                u.serial_number.trim().toLowerCase() === needle) ||
-              (u.asset_tag && u.asset_tag.trim().toLowerCase() === needle),
-          );
-          if (exact) {
-            $("search").value = "";
-            await view(exact.id, "overview");
-            return;
-          }
-        }
-        pageNumber = 1;
-        await loadScreens();
+        await handleScannedCode($("search").value);
       } catch (err) {
         error(err);
       }
@@ -361,7 +441,6 @@ const I = (() => {
   }
   async function unitForm(id) {
     let u = id ? (await api("units.php?id=" + id)).unit : {};
-    let autoSerial = false;
     let statuses =
       u.status === "sold"
         ? ["sold"]
@@ -370,24 +449,25 @@ const I = (() => {
           : id
             ? ["in_stock", "on_demo", "deployed", "under_repair", "retired"]
             : ["in_stock", "on_demo", "deployed", "retired"];
-    const serialField = !id
-      ? `<div><label class="form-label" for="f_serial_number">Serial Number *</label><div class="serial-input-group"><input class="form-control" id="f_serial_number" name="serial_number" type="text" value="" required maxlength="100" placeholder="Select a Screen Type"><button type="button" class="btn btn-outline-secondary btn-sm" id="regenSerialBtn" title="Regenerate next serial number">Regenerate</button></div><p class="form-text mb-0">Auto-generated from Screen Type (editable before saving)</p></div>`
-      : field("serial_number", "Serial Number", u.serial_number, "text", {
-          required: true,
-          max: 100,
-        });
+    const assetTagField = !id
+      ? `<div><label class="form-label" for="f_asset_tag">Asset Tag</label><input class="form-control bg-light" id="f_asset_tag" name="asset_tag" type="text" value="" readonly placeholder="Select a Screen Type"><p class="form-text mb-0">Auto-generated from Screen Type (permanent)</p></div>`
+      : `<div><label class="form-label" for="f_asset_tag">Asset Tag</label><input class="form-control bg-light" id="f_asset_tag" name="asset_tag" type="text" value="${esc(u.asset_tag || "")}" readonly><p class="form-text mb-0">Permanent automated tag linked to QR label</p></div>`;
     let html =
       section("SCREEN IDENTIFICATION") +
       field(
         "item_model_id",
         "Screen Type",
-        options(models, u.item_model_id, "model_name"),
+        modelOptions(models, u.item_model_id),
         "select",
         { required: true },
       ) +
-      serialField +
-      field("asset_tag", "Asset Tag", u.asset_tag, "text", { max: 100 }) +
+      assetTagField +
+      field("serial_number", "Serial Number", u.serial_number, "text", {
+        max: 100,
+        placeholder: "Manufacturer serial number (optional)",
+      }) +
       field("color", "Color", u.color, "text", { max: 50 }) +
+      `<div id="selectedModelSpecs" class="field-wide model-spec-preview d-none" aria-live="polite"></div>` +
       section("CURRENT DETAILS") +
       field(
         "current_location_id",
@@ -460,14 +540,13 @@ const I = (() => {
       `<datalist id="dl_os_version"></datalist>`;
     form(
       id ? "Edit Screen Details" : "Add Unit",
-      "One physical screen, one serial number. Fields marked * are required.",
+      "One physical screen, one automated asset tag. Fields marked * are required.",
       html,
       "Save Unit",
       async () => {
         let body = {
           item_model_id: val("item_model_id"),
-          serial_number: val("serial_number").trim(),
-          asset_tag: val("asset_tag").trim(),
+          serial_number: val("serial_number").trim() || null,
           color: val("color").trim(),
           status: val("status"),
           current_location_id: val("current_location_id") || null,
@@ -487,7 +566,6 @@ const I = (() => {
           ),
         };
         if (id) body.id = id;
-        else body.auto_serial = autoSerial;
         await api("units.php", id ? "PUT" : "POST", body);
       },
     );
@@ -532,54 +610,78 @@ const I = (() => {
         .join("");
       osVersionInput.placeholder = hint;
     };
-    syncOsVersionHints();
-    if (!id) {
-      let serialReq = 0;
-      const serialInput = document.querySelector(
-        '#workFields [name="serial_number"]',
+    const modelSpecBox = $("selectedModelSpecs");
+    const syncModelSpecs = () => {
+      if (!modelSpecBox) return;
+      const m = models.find(
+        (item) => String(item.id) === String(modelSel?.value || ""),
       );
-      const regenBtn = $("regenSerialBtn");
-      const fetchNextSerial = async (requireSelection = false) => {
+      if (!m) {
+        modelSpecBox.classList.add("d-none");
+        modelSpecBox.innerHTML = "";
+        return;
+      }
+      const items = [
+        ["Size", m.screen_size || "Not set"],
+        ["Category", m.category_name || "Not set"],
+        ["Displays", m.screen_displays === "dual" ? "Dual" : "Single"],
+        ["OS", m.os_name || "Not set"],
+        ["Touch", specLabels[m.touch_capability] || m.touch_capability || "Not set"],
+        ["Orientation", orientationLabel(m.orientation) || "Not set"],
+        ["Environment", specLabels[m.indoor_outdoor] || m.indoor_outdoor || "Not set"],
+        ["Tag Prefix", m.resolved_prefix || "Auto"],
+      ];
+      modelSpecBox.innerHTML =
+        `<div class="model-spec-header"><strong>${esc(m.model_name)} Specifications</strong><span class="pill pill-neutral">${esc(m.screen_size || "Size not set")}</span></div>` +
+        `<div class="model-spec-chips">${items.map(([k, v]) => `<span class="model-spec-chip">${esc(k)}: <strong>${esc(v)}</strong></span>`).join("")}</div>` +
+        (m.notes ? `<div class="model-spec-notes">Notes: ${esc(m.notes)}</div>` : "");
+      modelSpecBox.classList.remove("d-none");
+    };
+    syncOsVersionHints();
+    syncModelSpecs();
+    if (!id) {
+      let tagReq = 0;
+      const assetTagInput = document.querySelector(
+        '#workFields [name="asset_tag"]',
+      );
+      const fetchNextAssetTag = async () => {
         const modelId = modelSel?.value;
         if (!modelId) {
-          autoSerial = false;
-          if (requireSelection && modelSel) modelSel.reportValidity();
+          ++tagReq;
+          if (assetTagInput) assetTagInput.value = "";
           return;
         }
-        const reqId = ++serialReq;
-        if (regenBtn) regenBtn.disabled = true;
+        const reqId = ++tagReq;
+        if (assetTagInput) assetTagInput.placeholder = "Generating…";
         try {
           const d = await api(
-            "units.php?action=next_serial&model_id=" +
+            "units.php?action=next_asset_tag&model_id=" +
               encodeURIComponent(modelId),
           );
-          if (reqId !== serialReq) return;
-          if (serialInput && d.serial_number) {
-            serialInput.value = d.serial_number;
-            autoSerial = true;
+          if (reqId !== tagReq) return;
+          if (assetTagInput && d.asset_tag) {
+            assetTagInput.value = d.asset_tag;
           }
         } catch (err) {
-          if (reqId === serialReq) error(err);
+          if (reqId === tagReq) error(err);
         } finally {
-          if (regenBtn && reqId === serialReq) regenBtn.disabled = false;
+          if (assetTagInput && reqId === tagReq) {
+            assetTagInput.placeholder = "Select a Screen Type";
+          }
         }
       };
       if (modelSel) {
         modelSel.onchange = () => {
           syncOsVersionHints();
-          fetchNextSerial(false);
-        };
-      }
-      if (regenBtn) regenBtn.onclick = () => fetchNextSerial(true);
-      if (serialInput) {
-        serialInput.oninput = () => {
-          ++serialReq;
-          autoSerial = false;
-          if (regenBtn) regenBtn.disabled = false;
+          syncModelSpecs();
+          fetchNextAssetTag();
         };
       }
     } else if (modelSel) {
-      modelSel.onchange = syncOsVersionHints;
+      modelSel.onchange = () => {
+        syncOsVersionHints();
+        syncModelSpecs();
+      };
     }
   }
   async function saleForm(id) {
@@ -600,8 +702,8 @@ const I = (() => {
       section("SCREEN & CUSTOMER") +
       field(
         "item_unit_id",
-        "Screen (Serial Number)",
-        options(candidates, id, "serial_number"),
+        "Screen (Asset Tag)",
+        unitOptions(candidates, id),
         "select",
         { required: true, disabled: editing },
       ) +
@@ -699,7 +801,7 @@ const I = (() => {
             Math.random().toString(16).slice(2)
           ).slice(0, 32);
     let html =
-      `<div class="field-wide form-note"><strong>${esc(u.serial_number)}</strong> · Current location: ${esc(u.location_name || "Not recorded")}<br>${sold ? "Customer-owned screen. Its status will remain Sold." : "The destination and movement will be saved together."}</div>` +
+      `<div class="field-wide form-note"><strong>${esc(unitPrimary(u))}</strong>${u.serial_number && u.asset_tag ? ` · S/N: ${esc(u.serial_number)}` : ""} · Current location: ${esc(u.location_name || "Not recorded")}<br>${sold ? "Customer-owned screen. Its status will remain Sold." : "The destination and movement will be saved together."}</div>` +
       field(
         "movement_type",
         "Activity",
@@ -805,8 +907,8 @@ const I = (() => {
       section("SCREEN & REPAIR LOCATION") +
       field(
         "item_unit_id",
-        "Screen (Serial Number)",
-        options(units, r.item_unit_id || unitId, "serial_number"),
+        "Screen (Asset Tag)",
+        unitOptions(units, r.item_unit_id || unitId),
         "select",
         { required: true, disabled: !!repairId },
       ) +
@@ -981,7 +1083,7 @@ const I = (() => {
     primary("Log Repair", () => repairForm());
     const q = new URLSearchParams(location.search);
     $("pageBody").innerHTML =
-      `<div class="card-flat filter-bar" style="grid-template-columns:2fr 1fr 1fr"><div><label for="repairSearch">Search Repairs</label><input id="repairSearch" class="form-control" placeholder="Serial number, customer or issue" maxlength="150"></div><div><label for="repairFilter">Repair Status</label><select id="repairFilter" class="form-select"><option value="">All Repairs</option>${enums(["pending", "in_progress", "resolved"], "")}</select></div><div><label>Screen Filter</label><p class="mb-0 small text-muted">${q.get("unit_id") ? 'One screen · <a href="repairs.html">Clear filter</a>' : "All screens, including sold"}</p></div></div><div id="repairTable"></div><div class="record-count" id="repairCount"></div>`;
+      `<div class="card-flat filter-bar" style="grid-template-columns:2fr 1fr 1fr"><div><label for="repairSearch">Search Repairs</label><input id="repairSearch" class="form-control" placeholder="Asset tag, serial number, customer or issue" maxlength="150"></div><div><label for="repairFilter">Repair Status</label><select id="repairFilter" class="form-select"><option value="">All Repairs</option>${enums(["pending", "in_progress", "resolved"], "")}</select></div><div><label>Screen Filter</label><p class="mb-0 small text-muted">${q.get("unit_id") ? 'One screen · <a href="repairs.html">Clear filter</a>' : "All screens, including sold"}</p></div></div><div id="repairTable"></div><div class="record-count" id="repairCount"></div>`;
     let timer;
     $("repairSearch").oninput = () => {
       clearTimeout(timer);
@@ -1002,7 +1104,7 @@ const I = (() => {
     if (n !== loadNumber) return;
     records = d.logs;
     $("repairTable").innerHTML =
-      `<div class="table-flat"><div class="table-responsive" tabindex="0" role="region" aria-label="Repair records"><table class="table"><thead><tr>${["Screen / Customer", "Issue", "Repair Location", "Reported", "Status", "Technician", "Actions"].map((t) => `<th>${t}</th>`).join("")}</tr></thead><tbody>${records.map((r) => `<tr><td><strong>${esc(r.serial_number)}</strong><div class="cell-secondary">${esc(r.sale_customer || r.client_name || "Company screen")}${r.screen_status === "sold" ? " · Sold" : ""}</div></td><td class="cell-issue">${esc(r.issue_description)}</td><td>${esc(r.repair_mode ? labels[r.repair_mode] : "Not recorded")}<div class="cell-secondary">${esc(r.repair_location_name || "")}</div></td><td>${day(r.reported_at)}</td><td>${badge(r.repair_status)}</td><td>${esc(r.technician || "Unassigned")}</td><td><div class="table-actions"><button class="btn btn-sm btn-outline-secondary" data-act="view-repair" data-id="${r.id}">View</button>${canEdit() ? `<button class="btn btn-sm btn-outline-primary" data-act="edit-repair" data-id="${r.id}">Edit</button>` : ""}<button class="btn btn-sm btn-outline-secondary" data-act="history" data-id="${r.item_unit_id}">History</button></div></td></tr>`).join("") || '<tr><td colspan="7" class="empty-state">No repairs match these filters.</td></tr>'}</tbody></table></div></div>`;
+      `<div class="table-flat"><div class="table-responsive" tabindex="0" role="region" aria-label="Repair records"><table class="table"><thead><tr>${["Screen / Customer", "Issue", "Repair Location", "Reported", "Status", "Technician", "Actions"].map((t) => `<th>${t}</th>`).join("")}</tr></thead><tbody>${records.map((r) => `<tr><td><strong>${esc(r.asset_tag || r.serial_number || "#" + r.item_unit_id)}</strong><div class="cell-secondary">${r.asset_tag && r.serial_number ? `S/N: ${esc(r.serial_number)} · ` : ""}${esc(r.sale_customer || r.client_name || "Company screen")}${r.screen_status === "sold" ? " · Sold" : ""}</div></td><td class="cell-issue">${esc(r.issue_description)}</td><td>${esc(r.repair_mode ? labels[r.repair_mode] : "Not recorded")}<div class="cell-secondary">${esc(r.repair_location_name || "")}</div></td><td>${day(r.reported_at)}</td><td>${badge(r.repair_status)}</td><td>${esc(r.technician || "Unassigned")}</td><td><div class="table-actions"><button class="btn btn-sm btn-outline-secondary" data-act="view-repair" data-id="${r.id}">View</button>${canEdit() ? `<button class="btn btn-sm btn-outline-primary" data-act="edit-repair" data-id="${r.id}">Edit</button>` : ""}<button class="btn btn-sm btn-outline-secondary" data-act="history" data-id="${r.item_unit_id}">History</button></div></td></tr>`).join("") || '<tr><td colspan="7" class="empty-state">No repairs match these filters.</td></tr>'}</tbody></table></div></div>`;
     $("repairCount").textContent = `${records.length} repair records`;
   }
   const detailItem = (label, value, wide = false) =>
@@ -1032,9 +1134,9 @@ const I = (() => {
     unitCache.set(Number(u.id), u);
     historyPage = 1;
     historyFilter = "all";
-    $("detailTitle").textContent = u.serial_number;
+    $("detailTitle").textContent = unitPrimary(u);
     $("detailBody").innerHTML =
-      `<div class="detail-summary"><div><strong>${esc(u.model_name)}</strong><div class="cell-secondary">Current location: ${esc(u.location_name || "Not recorded")}</div></div><div>${badge(u.status)} ${Number(u.open_repairs) > 0 ? `<span class="pill pill-repair">${u.open_repairs} open repairs</span>` : ""}</div></div><nav class="detail-tabs" aria-label="Screen details">${[
+      `<div class="detail-summary"><div><strong>${esc(u.model_name)}${u.screen_size ? " · " + esc(u.screen_size) : ""}</strong><div class="cell-secondary">${u.serial_number ? `S/N: ${esc(u.serial_number)} · ` : ""}Current location: ${esc(u.location_name || "Not recorded")}</div></div><div>${badge(u.status)} ${Number(u.open_repairs) > 0 ? `<span class="pill pill-repair">${u.open_repairs} open repairs</span>` : ""}</div></div><nav class="detail-tabs" aria-label="Screen details">${[
         ["overview", "Overview"],
         ["specs", "Hardware Specs"],
         ["history", "History"],
@@ -1067,6 +1169,7 @@ const I = (() => {
       host.innerHTML =
         unitContextBanner(u) +
         '<div class="detail-grid">' +
+        detailItem("Asset Tag", u.asset_tag) +
         detailItem("Serial Number", u.serial_number) +
         detailItem("Screen Type", u.model_name) +
         detailItem(
@@ -1075,7 +1178,6 @@ const I = (() => {
             " · " +
             (u.screen_displays === "dual" ? "Dual" : "Single"),
         ) +
-        detailItem("Asset Tag", u.asset_tag) +
         detailItem("Color", u.color) +
         detailItem("Condition", labels[u.condition_status]) +
         detailItem("Operating System", u.os_name) +
@@ -1208,7 +1310,7 @@ const I = (() => {
   async function viewRepair(id) {
     let r = (await api("maintenance.php?id=" + id)).log;
     currentDetail = null;
-    $("detailTitle").textContent = `Repair #${r.id} · ${r.serial_number}`;
+    $("detailTitle").textContent = `Repair #${r.id} · ${r.asset_tag || r.serial_number || "#" + r.item_unit_id}`;
     $("detailBody").innerHTML =
       '<div class="detail-grid">' +
       detailItem("Customer", r.sale_customer || r.client_name) +
@@ -1276,7 +1378,7 @@ const I = (() => {
       ],
     ];
     $("pageBody").innerHTML =
-      `<div class="stats-grid">${cards.map(([k, t, sub, href]) => `<a class="metric-card ${k === "total" ? "primary" : ""}" href="${href}"><div class="metric-top"><span class="metric-label">${t}</span><span class="metric-dot"></span></div><div class="metric-value">${Number(c[k] || 0).toLocaleString()}</div><div class="metric-sub">${sub}</div></a>`).join("")}</div><div class="dashboard-columns"><section class="panel"><div class="panel-header"><h2>Recent Screen Activity</h2><a href="units.html">View units →</a></div>${d.recent_events.map((e) => `<div class="feed-row"><div class="feed-icon">${navIcon(e.event_type.startsWith("repair") ? "tool" : "screen")}</div><div class="feed-main"><button class="btn p-0 text-start feed-title" data-act="history" data-id="${e.item_unit_id}">${esc(e.serial_number)}</button><div class="feed-meta">${esc(e.summary)}</div></div><time>${day(e.occurred_at)}</time></div>`).join("") || '<div class="empty-state">Your next screen activity will appear here.</div>'}</section><section class="panel"><div class="panel-header"><h2>Open Repairs</h2><a href="repairs.html">View repairs →</a></div>${d.open_repairs.map((r) => `<div class="feed-row"><div class="feed-icon">${navIcon("tool")}</div><div class="feed-main"><button class="btn p-0 text-start feed-title" data-act="view-repair" data-id="${r.id}">${esc(r.serial_number)}</button><div class="feed-meta">${esc(r.issue_description)}</div><div class="feed-meta">${esc(r.customer_name || "Company screen")} · ${esc(r.technician || "Unassigned")}</div></div>${badge(r.repair_status)}</div>`).join("") || '<div class="empty-state">No open repair tickets.</div>'}</section></div>`;
+      `<div class="stats-grid">${cards.map(([k, t, sub, href]) => `<a class="metric-card ${k === "total" ? "primary" : ""}" href="${href}"><div class="metric-top"><span class="metric-label">${t}</span><span class="metric-dot"></span></div><div class="metric-value">${Number(c[k] || 0).toLocaleString()}</div><div class="metric-sub">${sub}</div></a>`).join("")}</div><div class="dashboard-columns"><section class="panel"><div class="panel-header"><h2>Recent Screen Activity</h2><a href="units.html">View units →</a></div>${d.recent_events.map((e) => `<div class="feed-row"><div class="feed-icon">${navIcon(e.event_type.startsWith("repair") ? "tool" : "screen")}</div><div class="feed-main"><button class="btn p-0 text-start feed-title" data-act="history" data-id="${e.item_unit_id}">${esc(e.asset_tag || e.serial_number || "#" + e.item_unit_id)}</button><div class="feed-meta">${esc(e.summary)}</div></div><time>${day(e.occurred_at)}</time></div>`).join("") || '<div class="empty-state">Your next screen activity will appear here.</div>'}</section><section class="panel"><div class="panel-header"><h2>Open Repairs</h2><a href="repairs.html">View repairs →</a></div>${d.open_repairs.map((r) => `<div class="feed-row"><div class="feed-icon">${navIcon("tool")}</div><div class="feed-main"><button class="btn p-0 text-start feed-title" data-act="view-repair" data-id="${r.id}">${esc(r.asset_tag || r.serial_number || "#" + r.item_unit_id)}</button><div class="feed-meta">${esc(r.issue_description)}</div><div class="feed-meta">${esc(r.customer_name || "Company screen")} · ${esc(r.technician || "Unassigned")}</div></div>${badge(r.repair_status)}</div>`).join("") || '<div class="empty-state">No open repair tickets.</div>'}</section></div>`;
   }
   async function locationForm(id) {
     let l = locations.find((x) => Number(x.id) === id) || {};
@@ -1422,8 +1524,14 @@ const I = (() => {
       await lookups();
       await refresh();
       const q = new URLSearchParams(location.search);
-      if (q.get("screen"))
-        await view(Number(q.get("screen")), q.get("tab") || "overview");
+      if (q.get("screen")) {
+        const screenId = Number(q.get("screen"));
+        if (q.get("edit") === "1" && canEdit()) {
+          await unitForm(screenId);
+        } else {
+          await view(screenId, q.get("tab") || "overview");
+        }
+      }
     } catch (e) {
       $("pageBody").innerHTML =
         '<div class="empty-state">Unable to load the inventory. Check the message above and refresh after correcting it.</div>';

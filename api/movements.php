@@ -151,12 +151,13 @@ try {
         $condition,
         $key,
     );
+    $unitLabel = $unit["asset_tag"] ?: ($unit["serial_number"] ?: "#$id");
     inventoryActivity(
         $pdo,
         "update",
         "item_units",
         $id,
-        "Screen {$unit["serial_number"]}: $type to {$to["name"]}",
+        "Screen $unitLabel: $type to {$to["name"]}",
     );
     $pdo->commit();
     inventoryReply(201, ["success" => true]);

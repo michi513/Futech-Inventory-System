@@ -14,10 +14,10 @@ try {
         throw new InventoryProblem("Method not allowed.", 405);
     }
     $id = inventoryId($_GET["unit_id"] ?? null, "screen");
-    $stmt = $pdo->prepare("SELECT serial_number FROM item_units WHERE id=?");
+    $stmt = $pdo->prepare("SELECT id, asset_tag, serial_number FROM item_units WHERE id=?");
     $stmt->execute([$id]);
-    $serial = $stmt->fetchColumn();
-    if (!$serial) {
+    $unitRow = $stmt->fetch();
+    if (!$unitRow) {
         throw new InventoryProblem("Screen not found.", 404);
     }
     $where = "item_unit_id=?";
@@ -52,7 +52,8 @@ try {
     unset($e);
     inventoryReply(200, [
         "success" => true,
-        "serial_number" => $serial,
+        "asset_tag" => $unitRow["asset_tag"],
+        "serial_number" => $unitRow["serial_number"],
         "events" => $events,
         "page" => $page,
         "total" => $total,

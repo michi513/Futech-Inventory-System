@@ -117,3 +117,70 @@ function nextUnitSerial(
         "sequence" => $next,
     ];
 }
+
+function nextUnitAssetTag(
+    PDO $pdo,
+    int $modelId,
+    bool $lockModel = false,
+    ?int $year = null,
+): array {
+    $lockClause = $lockModel ? " FOR UPDATE" : "";
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT id, model_name, serial_prefix FROM item_models WHERE id = ?" .
+                $lockClause,
+        );
+        $stmt->execute([$modelId]);
+        $model = $stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        if ($e->getCode() === "42S22") {
+            throw new InventoryProblem(
+                "Database update required. Run migration_codes.sql in your existing database first.",
+                500,
+            );
+        }
+        throw $e;
+    }
+
+    if (!$model) {
+        throw new InventoryProblem(
+            "The selected screen type no longer exists.",
+            400,
+        );
+    }
+
+    $prefix = deriveSerialPrefix(
+        (string) $model["model_name"],
+        $model["serial_prefix"],
+    );
+    $year = $year ?? (int) date("Y");
+
+    $likePattern = $prefix . "-" . $year . "-%";
+    $unitStmt = $pdo->prepare(
+        "SELECT asset_tag FROM item_units WHERE asset_tag LIKE ?" .
+            $lockClause,
+    );
+    $unitStmt->execute([$likePattern]);
+    $existingTags = $unitStmt->fetchAll(PDO::FETCH_COLUMN);
+
+    $pattern = "/^" . preg_quote($prefix, "/") . "-" . $year . '-(\d+)$/i';
+    $maxSeq = 0;
+    foreach ($existingTags as $existing) {
+        if (is_string($existing) && preg_match($pattern, $existing, $matches)) {
+            $seq = (int) $matches[1];
+            if ($seq > $maxSeq) {
+                $maxSeq = $seq;
+            }
+        }
+    }
+
+    $next = $maxSeq + 1;
+    $assetTag = sprintf("%s-%04d-%04d", $prefix, $year, $next);
+
+    return [
+        "asset_tag" => $assetTag,
+        "prefix" => $prefix,
+        "year" => $year,
+        "sequence" => $next,
+    ];
+}

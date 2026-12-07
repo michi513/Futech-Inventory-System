@@ -230,14 +230,14 @@
         .neq("repair_status", "resolved"),
       sb
         .from("screen_events")
-        .select("*, item_units(serial_number)")
+        .select("*, item_units(asset_tag, serial_number)")
         .order("recorded_at", { ascending: false })
         .order("id", { ascending: false })
         .limit(8),
       sb
         .from("maintenance_logs")
         .select(
-          "id, item_unit_id, issue_description, repair_status, technician, repair_mode, reported_at, item_units(serial_number, screen_sales(customer_name))",
+          "id, item_unit_id, issue_description, repair_status, technician, repair_mode, reported_at, item_units(asset_tag, serial_number, screen_sales(customer_name))",
         )
         .neq("repair_status", "resolved")
         .order("reported_at", { ascending: true })
@@ -268,6 +268,7 @@
 
     const recentEvents = (eventsRes.data || []).map((e) => ({
       ...e,
+      asset_tag: e.item_units ? e.item_units.asset_tag : null,
       serial_number: e.item_units ? e.item_units.serial_number : null,
       occurred_at: fmtManila(e.occurred_at),
       recorded_at: fmtManila(e.recorded_at),
@@ -285,6 +286,7 @@
         technician: r.technician,
         repair_mode: r.repair_mode,
         reported_at: fmtManila(r.reported_at),
+        asset_tag: r.item_units ? r.item_units.asset_tag : null,
         serial_number: r.item_units ? r.item_units.serial_number : null,
         customer_name: saleRow ? saleRow.customer_name : null,
       };
@@ -870,7 +872,7 @@
     if (method === "GET") {
       await requireSessionUser();
       const action = params.get("action") || "";
-      if (action === "next_serial") {
+      if (action === "next_asset_tag" || action === "next_serial") {
         const modelId = Number(params.get("model_id"));
         if (!Number.isInteger(modelId) || modelId < 1) {
           return jsonResponse(400, {
@@ -878,7 +880,7 @@
             error: "Invalid screen type.",
           });
         }
-        const { data, error } = await sb.rpc("next_unit_serial", {
+        const { data, error } = await sb.rpc("next_unit_asset_tag", {
           p_model_id: modelId,
         });
         if (error) throw mapDbError(error);
@@ -974,6 +976,7 @@
       return jsonResponse(isEdit ? 200 : 201, {
         success: true,
         id: data.id,
+        asset_tag: data.asset_tag,
         serial_number: data.serial_number,
       });
     }
@@ -1063,6 +1066,7 @@
       repair_mode: ml.repair_mode,
       repair_location_id: ml.repair_location_id,
       reported_by_name: ml.profiles ? ml.profiles.name : null,
+      asset_tag: unit.asset_tag || null,
       serial_number: unit.serial_number || null,
       screen_status: unit.status || null,
       sale_customer: sale ? sale.customer_name : null,
@@ -1079,7 +1083,7 @@
       *,
       profiles(name),
       locations(name),
-      item_units(serial_number, status, item_models(model_name, screen_size, categories(name)), screen_sales(customer_name))
+      item_units(asset_tag, serial_number, status, item_models(model_name, screen_size, categories(name)), screen_sales(customer_name))
     `;
 
     if (method === "GET") {
@@ -1133,6 +1137,7 @@
             [
               l.issue_description,
               l.client_name,
+              l.asset_tag,
               l.serial_number,
               l.model_name,
             ].some((v) => String(v || "").toLowerCase().includes(search)),
@@ -1411,7 +1416,7 @@
 
     const { data: unitRow, error: uErr } = await sb
       .from("item_units")
-      .select("serial_number")
+      .select("id, asset_tag, serial_number")
       .eq("id", unitId)
       .maybeSingle();
     if (uErr) throw mapDbError(uErr);
@@ -1463,6 +1468,7 @@
 
     return jsonResponse(200, {
       success: true,
+      asset_tag: unitRow.asset_tag,
       serial_number: unitRow.serial_number,
       events,
       page,
@@ -1562,6 +1568,33 @@
     return jsonResponse(res.status, payload);
   }
 
+  async function handlePublicUnit(method, params) {
+    if (method !== "GET") {
+      return jsonResponse(405, { success: false, error: "Method not allowed." });
+    }
+    const rawId = String(params.get("id") || "").trim();
+    const pUnitId = /^\d+$/.test(rawId) ? Number(rawId) : null;
+    const tag = String(params.get("tag") || "").trim();
+    if (!tag) {
+      return jsonResponse(400, {
+        success: false,
+        error: "Asset tag is required.",
+      });
+    }
+    const { data, error } = await getClient().rpc("get_public_unit_specs", {
+      p_unit_id: pUnitId,
+      p_asset_tag: tag,
+    });
+    if (error) {
+      const mapped = mapDbError(error);
+      return jsonResponse(mapped.status, {
+        success: false,
+        error: mapped.error,
+      });
+    }
+    return jsonResponse(200, { success: true, unit: data });
+  }
+
   window.fetch = async function (url, options = {}) {
     const rawUrl = typeof url === "string" ? url : url.url;
     const target = new URL(rawUrl, window.location.href);
@@ -1594,6 +1627,8 @@
           return await handleModels(method, params, options);
         case "units.php":
           return await handleUnits(method, params, options);
+        case "public_unit.php":
+          return await handlePublicUnit(method, params);
         case "movements.php":
           return await handleMovements(method, options);
         case "sales.php":

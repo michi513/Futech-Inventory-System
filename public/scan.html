@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Screen Specifications — FuTECH Inventory</title>
+    <link rel="stylesheet" href="vendor/bootstrap.min.css" />
+    <link rel="stylesheet" href="css/theme.css?v=qr3" />
+  </head>
+  <body>
+    <main class="scan-page-shell">
+      <div class="scan-container">
+        <header class="scan-topbar">
+          <div class="scan-brand">
+            <div class="logo-box">F</div>
+            <div>
+              <div class="scan-brand-title">FuTECH Inventory</div>
+              <div class="scan-brand-sub">Screen Specifications</div>
+            </div>
+          </div>
+          <span class="pill pill-neutral" id="scanModeBadge">Loading…</span>
+        </header>
+
+        <div id="scanAlert" class="alert alert-warning d-none" role="status"></div>
+        <div id="scanBody">
+          <div class="scan-card">
+            <div class="empty-state">Loading unit specifications…</div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script src="vendor/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+    <script src="js/supabase-config.js"></script>
+    <script src="js/supabase-client.js"></script>
+    <script src="js/supabase-api.js"></script>
+    <script src="vendor/qrcodegen.js?v=qr3"></script>
+    <script src="js/unit_codes.js?v=qr3"></script>
+    <script src="js/scan.js?v=qr3"></script>
+  </body>
+</html>

@@ -145,12 +145,13 @@ try {
         $details,
         $edit ? null : $fields["sale_date"] . " 00:00:00",
     );
+    $unitLabel = $unit["asset_tag"] ?: ($unit["serial_number"] ?: "#$id");
     inventoryActivity(
         $pdo,
         $edit ? "update" : "create",
         "screen_sales",
         $id,
-        ($edit ? "Updated sale for " : "Sold screen ") . $unit["serial_number"],
+        ($edit ? "Updated sale for " : "Sold screen ") . $unitLabel,
     );
     $pdo->commit();
     inventoryReply($edit ? 200 : 201, [

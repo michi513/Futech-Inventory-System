@@ -125,12 +125,13 @@ function inventorySetUnitStatus($pdo, $unit, $newStatus, $reason)
     }
     $stmt = $pdo->prepare("UPDATE item_units SET status = ? WHERE id = ?");
     $stmt->execute([$newStatus, $unit["id"]]);
+    $label = $unit["asset_tag"] ?: ($unit["serial_number"] ?: "#" . $unit["id"]);
     inventoryActivity(
         $pdo,
         "status_change",
         "item_units",
         $unit["id"],
-        "Screen {$unit["serial_number"]}: {$unit["status"]} to $newStatus. $reason",
+        "Screen $label: {$unit["status"]} to $newStatus. $reason",
     );
 }
 function inventoryError($pdo, $error)

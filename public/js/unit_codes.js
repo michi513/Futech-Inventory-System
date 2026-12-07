@@ -1,36 +1,12 @@
 "use strict";
 
 /**
- * FuTECH Inventory System — Offline Permanent QR Code, Code 128 Barcode & Label Printing Engine.
+ * FuTECH Inventory System — Offline Permanent QR Code & Label Printing Engine.
  * Exposes global `window.UnitCodes` (and CommonJS export when tested under Node).
  * Zero external CDN dependencies; requires `window.qrcodegen` (public/vendor/qrcodegen.js).
  */
 (function (root) {
   const BASE_URL_STORAGE_KEY = "futech_qr_base_url";
-
-  // ISO/IEC 15417 Code 128 symbol patterns (values 0..105 are 11 modules; Stop 106 is 13 modules).
-  const CODE128_PATTERNS = [
-    "212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312",
-    "132212", "221213", "221312", "231212", "112232", "122132", "122231", "113222",
-    "123122", "123221", "223211", "221132", "221231", "213212", "223112", "312131",
-    "311222", "321122", "321221", "312212", "322112", "322211", "212123", "212321",
-    "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313",
-    "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121",
-    "313121", "211331", "231131", "213113", "213311", "213131", "311123", "311321",
-    "331121", "312113", "312311", "332111", "314111", "221411", "431111", "111224",
-    "111422", "121124", "121421", "141122", "141221", "112214", "112412", "122114",
-    "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111",
-    "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112",
-    "421211", "212141", "214121", "412121", "111143", "111341", "131141", "114113",
-    "114311", "411113", "411311", "113141", "114131", "311141", "411131", "211412",
-    "211214", "211232", "2331112",
-  ];
-
-  const CODE128_START_B = 104;
-  const CODE128_START_C = 105;
-  const CODE128_CODE_C = 99;
-  const CODE128_CODE_B = 100;
-  const CODE128_STOP = 106;
 
   const PRINT_PRESETS = {
     a4: {
@@ -52,6 +28,28 @@
       cardClass: "sticker-70x40",
     },
   };
+
+  const SNAPSHOT_KEY_MAP = [
+    ["a", "asset_tag", 40],
+    ["s", "serial_number", 60],
+    ["m", "model_name", 60],
+    ["cat", "category_name", 40],
+    ["z", "screen_size", 24],
+    ["d", "screen_displays", 16],
+    ["t", "touch_capability", 16],
+    ["o", "orientation", 16],
+    ["io", "indoor_outdoor", 16],
+    ["os", "os_name", 30],
+    ["ov", "os_version", 40],
+    ["p", "processor", 60],
+    ["ar", "architecture", 30],
+    ["r", "ram", 24],
+    ["st", "storage_capacity", 24],
+    ["cl", "color", 30],
+    ["cd", "condition_status", 16],
+    ["u", "status", 20],
+    ["l", "location_name", 50],
+  ];
 
   let modalInstance = null;
   let activeUnits = [];
@@ -106,8 +104,7 @@
 
   function getBaseUrl(override) {
     const publicPath = getPublicPathPrefix();
-    const rawOverride =
-      typeof override === "string" ? override.trim() : "";
+    const rawOverride = typeof override === "string" ? override.trim() : "";
     const custom = rawOverride || safeStorageGet(BASE_URL_STORAGE_KEY).trim();
 
     if (custom) {
@@ -147,12 +144,77 @@
     return `${origin}${publicPath}`;
   }
 
-  function buildPermanentUnitUrl(unitId, baseOriginOverride) {
-    const id = Number(unitId);
+  function encodeUnitSnapshot(unit) {
+    if (!unit || typeof unit !== "object") {
+      return "";
+    }
+    const params = new URLSearchParams();
+    for (const [shortKey, fieldName, maxLen] of SNAPSHOT_KEY_MAP) {
+      const raw = unit[fieldName];
+      if (raw !== null && raw !== undefined) {
+        const val = String(raw).trim();
+        if (val) {
+          params.set(shortKey, val.slice(0, maxLen));
+        }
+      }
+    }
+    if (Array.isArray(unit.features) && unit.features.length > 0) {
+      const featureText = unit.features
+        .map((f) => (typeof f === "string" ? f : f && f.name ? f.name : ""))
+        .map((s) => String(s).trim())
+        .filter(Boolean)
+        .join(", ");
+      if (featureText) {
+        params.set("f", featureText.slice(0, 80));
+      }
+    }
+    return params.toString();
+  }
+
+  function decodeUnitSnapshot(hashString) {
+    const raw = String(hashString ?? "").replace(/^#/, "").trim();
+    if (!raw) {
+      return null;
+    }
+    try {
+      const params = new URLSearchParams(raw);
+      const unit = {};
+      let hasField = false;
+      for (const [shortKey, fieldName] of SNAPSHOT_KEY_MAP) {
+        const val = params.get(shortKey);
+        if (val !== null && val.trim() !== "") {
+          unit[fieldName] = val.trim();
+          hasField = true;
+        }
+      }
+      const fStr = params.get("f");
+      if (fStr !== null && fStr.trim() !== "") {
+        unit.features = fStr
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        hasField = true;
+      } else if (hasField) {
+        unit.features = [];
+      }
+      return hasField ? unit : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function buildPermanentUnitUrl(unitOrId, baseOriginOverride) {
+    const isObj = unitOrId && typeof unitOrId === "object";
+    const id = Number(isObj ? unitOrId.id : unitOrId);
     if (!Number.isFinite(id) || id <= 0) {
       throw new RangeError("Invalid unit ID for permanent QR URL");
     }
-    return `${getBaseUrl(baseOriginOverride)}/units.html?screen=${Math.trunc(id)}`;
+    const query = new URLSearchParams({ id: String(Math.trunc(id)) });
+    if (isObj && unitOrId.asset_tag) {
+      query.set("tag", String(unitOrId.asset_tag).trim());
+    }
+    const hash = isObj ? encodeUnitSnapshot(unitOrId) : "";
+    return `${getBaseUrl(baseOriginOverride)}/scan.html?${query.toString()}${hash ? `#${hash}` : ""}`;
   }
 
   function getQrGen() {
@@ -175,8 +237,10 @@
       return `<div class="unit-code-fallback">No QR payload</div>`;
     }
 
-    const ecc = options.ecc || qrlib.QrCode.Ecc.MEDIUM;
-    const border = Number.isInteger(options.border) && options.border >= 0 ? options.border : 4;
+    const ecc =
+      options.ecc ||
+      (payload.length > 180 ? qrlib.QrCode.Ecc.LOW : qrlib.QrCode.Ecc.MEDIUM);
+    const border = Number.isInteger(options.border) && options.border >= 0 ? options.border : 3;
     const qr = qrlib.QrCode.encodeText(payload, ecc);
     const size = qr.size;
     const viewSize = size + border * 2;
@@ -215,203 +279,30 @@
     );
   }
 
-  function countConsecutiveDigits(str, startIndex) {
-    let count = 0;
-    while (startIndex + count < str.length) {
-      const code = str.charCodeAt(startIndex + count);
-      if (code < 48 || code > 57) {
-        break;
-      }
-      count++;
-    }
-    return count;
-  }
-
-  /**
-   * Encodes printable ASCII (32..126) into ISO/IEC 15417 Code 128 symbol values,
-   * automatically switching between Code B and Code C for compact numeric runs.
-   */
-  function encodeCode128Values(value) {
-    const str = String(value ?? "");
-    if (!str.length) {
-      return null;
-    }
-    for (let i = 0; i < str.length; i++) {
-      const cc = str.charCodeAt(i);
-      if (cc < 32 || cc > 126) {
-        return null;
-      }
-    }
-
-    const codes = [];
-    const startDigits = countConsecutiveDigits(str, 0);
-    let mode;
-    let i = 0;
-
-    // Start in Code C if entire string is 2 digits or starts with >= 4 digits
-    if (startDigits >= 4 || (startDigits === 2 && str.length === 2)) {
-      mode = "C";
-      codes.push(CODE128_START_C);
-    } else {
-      mode = "B";
-      codes.push(CODE128_START_B);
-    }
-
-    while (i < str.length) {
-      if (mode === "C") {
-        const digits = countConsecutiveDigits(str, i);
-        if (digits >= 2) {
-          codes.push(parseInt(str.slice(i, i + 2), 10));
-          i += 2;
-        } else {
-          codes.push(CODE128_CODE_B);
-          mode = "B";
-        }
-      } else {
-        const digits = countConsecutiveDigits(str, i);
-        const atEnd = i + digits === str.length;
-        // Switch to Code C if >= 4 digits at end of string, or >= 6 digits mid-string
-        if ((atEnd && digits >= 4) || digits >= 6) {
-          if (digits % 2 === 1) {
-            // Encode the leading odd digit in Code B so the rest aligns cleanly in pairs
-            codes.push(str.charCodeAt(i) - 32);
-            i += 1;
-          }
-          codes.push(CODE128_CODE_C);
-          mode = "C";
-        } else {
-          codes.push(str.charCodeAt(i) - 32);
-          i += 1;
-        }
-      }
-    }
-
-    // Modulo-103 check character
-    let weightedSum = codes[0];
-    for (let pos = 1; pos < codes.length; pos++) {
-      weightedSum += codes[pos] * pos;
-    }
-    const checkValue = weightedSum % 103;
-    codes.push(checkValue);
-    codes.push(CODE128_STOP);
-
-    return {
-      codes,
-      checkValue,
-      totalModules: (codes.length - 1) * 11 + 13,
-    };
-  }
-
-  function renderBarcodeSvg(value, options = {}) {
-    const raw = String(value ?? "");
-    const encoded = encodeCode128Values(raw);
-    if (!encoded) {
-      const msg = raw
-        ? "Barcode unavailable (non-ASCII serial)"
-        : "No serial number recorded";
-      return `<div class="unit-code-fallback">${esc(msg)}</div>`;
-    }
-
-    const quietZone =
-      Number.isInteger(options.quietZone) && options.quietZone >= 10
-        ? options.quietZone
-        : 10;
-    const barHeight =
-      Number.isFinite(options.barHeight) && options.barHeight > 0
-        ? options.barHeight
-        : 48;
-    const showText = options.showText !== false;
-    const topPad = 2;
-    const textHeight = showText ? 16 : 0;
-    const bottomPad = showText ? 3 : 2;
-    const totalWidth = encoded.totalModules + quietZone * 2;
-    const totalHeight = topPad + barHeight + textHeight + bottomPad;
-
-    const pathParts = [];
-    let cursorX = quietZone;
-    for (const symVal of encoded.codes) {
-      const pattern = CODE128_PATTERNS[symVal];
-      for (let idx = 0; idx < pattern.length; idx++) {
-        const w = Number(pattern[idx]);
-        if (idx % 2 === 0) {
-          pathParts.push(`M${cursorX},${topPad}h${w}v${barHeight}h-${w}z`);
-        }
-        cursorX += w;
-      }
-    }
-
-    const ariaLabel = options.ariaLabel || `Code 128 barcode for ${raw}`;
-    const clsAttr = options.className ? ` class="${esc(options.className)}"` : "";
-    const fontSize = totalWidth < 110 ? 10 : 12;
-    const textY = topPad + barHeight + 13;
-    const textEl = showText
-      ? `<text x="${totalWidth / 2}" y="${textY}" text-anchor="middle"` +
-        ` font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"` +
-        ` font-size="${fontSize}" font-weight="600" fill="#000000" letter-spacing="0.4">${esc(raw)}</text>`
-      : "";
-
-    return (
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${totalHeight}"` +
-      ` preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" role="img"` +
-      ` aria-label="${esc(ariaLabel)}"${clsAttr}>` +
-      `<rect width="100%" height="100%" fill="#ffffff"/>` +
-      `<path d="${pathParts.join("")}" fill="#000000"/>` +
-      textEl +
-      `</svg>`
-    );
-  }
-
   function parseScannedCode(rawText) {
     const trimmed = String(rawText ?? "").trim();
     if (!trimmed) {
       return null;
     }
-    const match = trimmed.match(/[?&]screen=(\d+)/i);
-    if (match) {
-      const id = Number(match[1]);
+    const idMatch = trimmed.match(/[?&](?:screen|id)=(\d+)/i);
+    if (idMatch) {
+      const id = Number(idMatch[1]);
       if (Number.isFinite(id) && id > 0) {
         return { type: "id", id };
       }
     }
-    return { type: "code", code: trimmed };
-  }
-
-  function renderOverviewCard(unit) {
-    if (!unit || !unit.id) {
-      return "";
+    const tagMatch = trimmed.match(/[?&]tag=([^&#]+)/i);
+    if (tagMatch) {
+      try {
+        const tag = decodeURIComponent(tagMatch[1]).trim();
+        if (tag) {
+          return { type: "code", code: tag };
+        }
+      } catch (_) {
+        // Fallback to raw trimmed string
+      }
     }
-    const id = Number(unit.id);
-    const permanentUrl = buildPermanentUnitUrl(id);
-    const qrSvg = renderQrSvg(permanentUrl, {
-      ariaLabel: `Permanent QR code for ${unit.serial_number || "screen " + id}`,
-    });
-    const barcodeSvg = renderBarcodeSvg(unit.serial_number || "", {
-      showText: true,
-      barHeight: 46,
-      ariaLabel: `Code 128 barcode for ${unit.serial_number || ""}`,
-    });
-
-    return (
-      `<div class="unit-codes-card">` +
-      `<div class="unit-codes-header">` +
-      `<div>` +
-      `<div class="eyebrow">PERMANENT QR &amp; BARCODE</div>` +
-      `<div class="cell-secondary">One permanent QR code for this screen's lifetime</div>` +
-      `</div>` +
-      `<button type="button" class="btn btn-sm btn-outline-primary" data-act="print-label" data-id="${id}">Print Label</button>` +
-      `</div>` +
-      `<div class="unit-codes-grid">` +
-      `<div class="unit-code-box">` +
-      qrSvg +
-      `<div class="unit-code-caption">Scan with phone or 2D scanner for live record</div>` +
-      `</div>` +
-      `<div class="unit-code-box">` +
-      barcodeSvg +
-      `<div class="unit-code-caption">Code 128 · Serial Number</div>` +
-      `</div>` +
-      `</div>` +
-      `</div>`
-    );
+    return { type: "code", code: trimmed };
   }
 
   function formatUnitMeta(unit) {
@@ -422,45 +313,104 @@
     if (unit.screen_size) {
       parts.push(String(unit.screen_size).trim());
     }
+    if (unit.screen_displays === "dual") {
+      parts.push("Dual");
+    }
     return parts.join(" · ") || "FuTECH Screen";
+  }
+
+  function formatUnitSpecsLine(unit) {
+    const parts = [];
+    if (unit.os_name) {
+      parts.push(String(unit.os_name).trim());
+    }
+    if (unit.touch_capability === "touch") {
+      parts.push("Touch");
+    } else if (unit.touch_capability === "non_touch") {
+      parts.push("Non-touch");
+    }
+    if (unit.indoor_outdoor === "indoor") {
+      parts.push("Indoor");
+    } else if (unit.indoor_outdoor === "outdoor") {
+      parts.push("Outdoor");
+    } else if (unit.indoor_outdoor === "both") {
+      parts.push("Indoor/Outdoor");
+    }
+    return parts.join(" · ");
+  }
+
+  function renderOverviewCard(unit) {
+    if (!unit || !unit.id) {
+      return "";
+    }
+    const id = Number(unit.id);
+    const assetTag = String(unit.asset_tag || "").trim();
+    const serial = String(unit.serial_number || "").trim();
+    const permanentUrl = buildPermanentUnitUrl(unit);
+    const localScanHref = `scan.html?id=${id}${assetTag ? `&tag=${encodeURIComponent(assetTag)}` : ""}${encodeUnitSnapshot(unit) ? `#${encodeUnitSnapshot(unit)}` : ""}`;
+    const qrSvg = renderQrSvg(permanentUrl, {
+      ariaLabel: `Permanent QR code for ${assetTag || serial || "screen " + id}`,
+    });
+    const meta = formatUnitMeta(unit);
+    const specsLine = formatUnitSpecsLine(unit);
+
+    return (
+      `<div class="unit-codes-card">` +
+      `<div class="unit-codes-header">` +
+      `<div>` +
+      `<div class="eyebrow">PERMANENT ASSET QR CODE</div>` +
+      `<div class="cell-secondary">Scan to view specifications offline or sign in to edit</div>` +
+      `</div>` +
+      `<div class="d-flex flex-wrap gap-2">` +
+      `<a class="btn btn-sm btn-outline-secondary" href="${esc(localScanHref)}" target="_blank" rel="noopener">Preview Scan Page</a>` +
+      `<button type="button" class="btn btn-sm btn-outline-primary" data-act="print-label" data-id="${id}">Print QR Label</button>` +
+      `</div>` +
+      `</div>` +
+      `<div class="unit-codes-grid unit-codes-qr-only">` +
+      `<div class="unit-code-box">` +
+      qrSvg +
+      `<div class="unit-code-caption">Scan with phone or 2D QR scanner</div>` +
+      `</div>` +
+      `<div class="unit-code-summary">` +
+      `<div class="unit-code-summary-tag">${esc(assetTag || "#" + id)}</div>` +
+      `<div class="unit-code-summary-meta">${esc(meta)}</div>` +
+      (specsLine ? `<div class="unit-code-summary-specs">${esc(specsLine)}</div>` : "") +
+      `<div class="unit-code-summary-serial">S/N: ${esc(serial || "Not recorded")}</div>` +
+      `</div>` +
+      `</div>` +
+      `</div>`
+    );
   }
 
   function buildStickerCardHtml(unit, presetKey, baseOverride) {
     const preset = PRINT_PRESETS[presetKey] || PRINT_PRESETS.a4;
-    const isSmall = preset.id === "thermal_70x40";
     const id = Number(unit.id);
-    const qrUrl = buildPermanentUnitUrl(id, baseOverride);
+    const qrUrl = buildPermanentUnitUrl(unit, baseOverride);
+    const assetTag = String(unit.asset_tag || "").trim();
     const serial = String(unit.serial_number || "").trim();
     const meta = formatUnitMeta(unit);
-    const assetTag = unit.asset_tag ? String(unit.asset_tag).trim() : "";
+    const specsLine = formatUnitSpecsLine(unit);
 
     const qrSvg = renderQrSvg(qrUrl, {
-      border: 4,
-      ariaLabel: `QR code for ${serial || "screen " + id}`,
-    });
-    const barcodeSvg = renderBarcodeSvg(serial, {
-      showText: false,
-      barHeight: isSmall ? 34 : 42,
-      ariaLabel: `Code 128 barcode for ${serial}`,
+      border: 3,
+      ariaLabel: `QR code for ${assetTag || serial || "screen " + id}`,
     });
 
     return (
       `<div class="sticker-card ${preset.cardClass}">` +
       `<div class="sticker-qr-col">` +
       `<div class="sticker-qr-wrap">${qrSvg}</div>` +
-      `<div class="sticker-qr-note">SCAN FOR LIVE RECORD</div>` +
+      `<div class="sticker-qr-note">SCAN FOR SPECS</div>` +
       `</div>` +
       `<div class="sticker-info-col">` +
       `<div class="sticker-brand-row">` +
       `<span class="sticker-brand">FuTECH</span>` +
-      `<span class="sticker-unit-id">#${id}</span>` +
+      `<span class="sticker-unit-id">ASSET TAG</span>` +
       `</div>` +
-      `<div class="sticker-serial">${esc(serial || "No Serial")}</div>` +
+      `<div class="sticker-asset-main">${esc(assetTag || "#" + id)}</div>` +
       `<div class="sticker-meta">${esc(meta)}</div>` +
-      (assetTag
-        ? `<div class="sticker-asset">Asset: ${esc(assetTag)}</div>`
-        : "") +
-      `<div class="sticker-barcode-wrap">${barcodeSvg}</div>` +
+      (specsLine ? `<div class="sticker-specs">${esc(specsLine)}</div>` : "") +
+      `<div class="sticker-serial-sub">S/N: ${esc(serial || "Not recorded")}</div>` +
       `</div>` +
       `</div>`
     );
@@ -497,15 +447,15 @@
           break-inside: avoid;
           page-break-inside: avoid;
         }
-        .sticker-qr-col { width: 32mm; }
-        .sticker-qr-wrap { width: 30mm; height: 30mm; }
+        .sticker-qr-col { width: 35mm; }
+        .sticker-qr-wrap { width: 33mm; height: 33mm; }
         .sticker-brand { font-size: 8.5pt; }
-        .sticker-unit-id { font-size: 7.5pt; }
-        .sticker-serial { font-size: 11.5pt; }
-        .sticker-meta { font-size: 8pt; }
-        .sticker-asset { font-size: 7.5pt; }
+        .sticker-unit-id { font-size: 7pt; }
+        .sticker-asset-main { font-size: 12.5pt; }
+        .sticker-meta { font-size: 8.2pt; }
+        .sticker-specs { font-size: 7.4pt; }
+        .sticker-serial-sub { font-size: 7.4pt; }
         .sticker-qr-note { font-size: 5.5pt; }
-        .sticker-barcode-wrap { height: 13mm; }
       `;
     } else if (preset.id === "thermal_100x50") {
       pageCss = "@page { size: 100mm 50mm; margin: 0; }";
@@ -524,15 +474,15 @@
           page-break-after: auto;
           break-after: auto;
         }
-        .sticker-qr-col { width: 34mm; }
-        .sticker-qr-wrap { width: 32mm; height: 32mm; }
+        .sticker-qr-col { width: 37mm; }
+        .sticker-qr-wrap { width: 35mm; height: 35mm; }
         .sticker-brand { font-size: 9pt; }
-        .sticker-unit-id { font-size: 7.5pt; }
-        .sticker-serial { font-size: 12pt; }
-        .sticker-meta { font-size: 8.2pt; }
-        .sticker-asset { font-size: 7.5pt; }
+        .sticker-unit-id { font-size: 7.2pt; }
+        .sticker-asset-main { font-size: 13pt; }
+        .sticker-meta { font-size: 8.5pt; }
+        .sticker-specs { font-size: 7.6pt; }
+        .sticker-serial-sub { font-size: 7.6pt; }
         .sticker-qr-note { font-size: 5.8pt; }
-        .sticker-barcode-wrap { height: 13.5mm; }
       `;
     } else {
       pageCss = "@page { size: 70mm 40mm; margin: 0; }";
@@ -552,15 +502,15 @@
           page-break-after: auto;
           break-after: auto;
         }
-        .sticker-qr-col { width: 24mm; }
-        .sticker-qr-wrap { width: 23mm; height: 23mm; }
+        .sticker-qr-col { width: 27mm; }
+        .sticker-qr-wrap { width: 25.5mm; height: 25.5mm; }
         .sticker-brand { font-size: 7.5pt; }
-        .sticker-unit-id { font-size: 6.5pt; }
-        .sticker-serial { font-size: 9.2pt; }
-        .sticker-meta { font-size: 6.6pt; }
-        .sticker-asset { font-size: 6.2pt; }
+        .sticker-unit-id { font-size: 6pt; }
+        .sticker-asset-main { font-size: 10pt; }
+        .sticker-meta { font-size: 6.8pt; }
+        .sticker-specs { font-size: 6.2pt; }
+        .sticker-serial-sub { font-size: 6.2pt; }
         .sticker-qr-note { font-size: 4.8pt; }
-        .sticker-barcode-wrap { height: 10.5mm; }
       `;
     }
 
@@ -568,7 +518,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>FuTECH Screen Labels</title>
+<title>FuTECH Screen QR Labels</title>
 <style>
   ${pageCss}
   * {
@@ -636,10 +586,10 @@
   }
   .sticker-unit-id {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-weight: 600;
-    color: #334155;
+    font-weight: 700;
+    color: #475569;
   }
-  .sticker-serial {
+  .sticker-asset-main {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-weight: 800;
     color: #000000;
@@ -647,35 +597,34 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    margin-top: 1mm;
+    margin-top: 1.2mm;
   }
   .sticker-meta {
     color: #1f2937;
     font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sticker-specs {
+    color: #475569;
     line-height: 1.2;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .sticker-asset {
-    color: #374151;
+  .sticker-serial-sub {
+    margin-top: auto;
+    padding-top: 1mm;
+    border-top: 0.25mm solid #cbd5e1;
+    color: #334155;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    line-height: 1.15;
+    font-weight: 600;
+    line-height: 1.2;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .sticker-barcode-wrap {
-    margin-top: auto;
-    padding-top: 1mm;
-    width: 100%;
-    display: flex;
-    align-items: flex-end;
-  }
-  .sticker-barcode-wrap svg {
-    width: 100%;
-    height: 100%;
-    display: block;
   }
   .unit-code-fallback {
     font-size: 7pt;
@@ -748,29 +697,28 @@
       }
       .label-preview-stage .sticker-qr-col {
         flex: 0 0 auto;
-        width: 112px;
+        width: 124px;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
       }
       .label-preview-stage .sticker-70x40 .sticker-qr-col {
-        width: 88px;
+        width: 96px;
       }
       .label-preview-stage .sticker-qr-wrap {
-        width: 106px;
-        height: 106px;
+        width: 118px;
+        height: 118px;
         display: flex;
         align-items: center;
         justify-content: center;
         background: #ffffff;
       }
       .label-preview-stage .sticker-70x40 .sticker-qr-wrap {
-        width: 84px;
-        height: 84px;
+        width: 92px;
+        height: 92px;
       }
-      .label-preview-stage .sticker-qr-wrap svg,
-      .label-preview-stage .sticker-barcode-wrap svg {
+      .label-preview-stage .sticker-qr-wrap svg {
         width: 100%;
         height: 100%;
         display: block;
@@ -810,23 +758,23 @@
       }
       .label-preview-stage .sticker-unit-id {
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 10px;
-        font-weight: 600;
+        font-size: 9.5px;
+        font-weight: 700;
         color: #64748b;
       }
-      .label-preview-stage .sticker-serial {
+      .label-preview-stage .sticker-asset-main {
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 15px;
+        font-size: 16px;
         font-weight: 800;
         color: #0f172a;
         line-height: 1.2;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        margin-top: 4px;
+        margin-top: 6px;
       }
-      .label-preview-stage .sticker-70x40 .sticker-serial {
-        font-size: 12px;
+      .label-preview-stage .sticker-70x40 .sticker-asset-main {
+        font-size: 12.5px;
       }
       .label-preview-stage .sticker-meta {
         font-size: 11px;
@@ -836,35 +784,37 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        margin-top: 2px;
-        flex-shrink: 0;
+        margin-top: 3px;
       }
       .label-preview-stage .sticker-70x40 .sticker-meta {
         font-size: 9.5px;
       }
-      .label-preview-stage .sticker-asset {
+      .label-preview-stage .sticker-specs {
+        font-size: 10px;
+        line-height: 1.25;
+        color: #64748b;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .label-preview-stage .sticker-70x40 .sticker-specs {
+        font-size: 8.5px;
+      }
+      .label-preview-stage .sticker-serial-sub {
+        margin-top: auto;
+        padding-top: 6px;
+        border-top: 1px solid #e2e8f0;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 10px;
+        font-weight: 600;
         line-height: 1.25;
         color: #475569;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        margin-top: 1px;
-        flex-shrink: 0;
       }
-      .label-preview-stage .sticker-barcode-wrap {
-        margin-top: auto;
-        padding-top: 6px;
-        height: 46px;
-        width: 100%;
-        flex-shrink: 0;
-        overflow: hidden;
-        display: flex;
-        align-items: flex-end;
-      }
-      .label-preview-stage .sticker-70x40 .sticker-barcode-wrap {
-        height: 36px;
+      .label-preview-stage .sticker-70x40 .sticker-serial-sub {
+        font-size: 8.5px;
       }
       .unit-code-fallback {
         font-size: 12px;
@@ -910,8 +860,8 @@
         <div class="modal-content">
           <div class="modal-header">
             <div>
-              <h5 class="modal-title" id="labelPrintModalTitle">Print Screen Labels</h5>
-              <div class="small text-muted">Each label includes the permanent QR code and Code 128 serial barcode.</div>
+              <h5 class="modal-title" id="labelPrintModalTitle">Print Screen QR Labels</h5>
+              <div class="small text-muted">Each label includes the permanent QR code and automated Asset Tag.</div>
             </div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
@@ -939,7 +889,7 @@
             <span class="small text-muted fw-semibold" id="labelPrintCount">0 labels ready</span>
             <div class="d-flex gap-2">
               <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-              <button type="button" class="btn btn-primary" id="labelPrintConfirmBtn">Print Labels</button>
+              <button type="button" class="btn btn-primary" id="labelPrintConfirmBtn">Print QR Labels</button>
             </div>
           </div>
         </div>
@@ -995,8 +945,9 @@
 
     const urlInfo = modalEl.querySelector("#labelResolvedPreviewUrl");
     if (urlInfo && activeUnits.length > 0) {
-      const sampleUrl = buildPermanentUnitUrl(activeUnits[0].id, baseOverride);
-      urlInfo.innerHTML = `QR link preview: <code>${esc(sampleUrl)}</code>`;
+      const sampleUrl = buildPermanentUnitUrl(activeUnits[0], baseOverride);
+      const displayUrl = sampleUrl.split("#")[0];
+      urlInfo.innerHTML = `QR scan URL: <code>${esc(displayUrl)}</code> <span class="text-muted">(+ embedded offline specs)</span>`;
     }
 
     const countEl = modalEl.querySelector("#labelPrintCount");
@@ -1045,14 +996,17 @@
         iframe.contentWindow.focus();
         iframe.contentWindow.print();
       } catch (_) {
-        // Fallback if iframe focus is restricted
         iframe.contentWindow.print();
       }
     }, 150);
   }
 
   function openPrintDialog(units, labels) {
-    const list = Array.isArray(units) ? units.filter((u) => u && u.id) : units && units.id ? [units] : [];
+    const list = Array.isArray(units)
+      ? units.filter((u) => u && u.id)
+      : units && units.id
+        ? [units]
+        : [];
     if (!list.length) {
       return;
     }
@@ -1076,17 +1030,361 @@
     }
   }
 
+  let scannerModalInstance = null;
+  let scannerStream = null;
+  let scannerTimer = null;
+  let scannerOnDetect = null;
+  let scannerDetector = null;
+  let scannerDetectorChecked = false;
+
+  async function getNativeQrDetector() {
+    if (scannerDetectorChecked) {
+      return scannerDetector;
+    }
+    scannerDetectorChecked = true;
+    if (typeof window === "undefined" || !("BarcodeDetector" in window)) {
+      return null;
+    }
+    try {
+      if (typeof window.BarcodeDetector.getSupportedFormats === "function") {
+        const formats = await window.BarcodeDetector.getSupportedFormats();
+        if (!Array.isArray(formats) || !formats.includes("qr_code")) {
+          return null;
+        }
+      }
+      scannerDetector = new window.BarcodeDetector({ formats: ["qr_code"] });
+      return scannerDetector;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function decodeQrFromSource(source, srcWidth, srcHeight, canvas) {
+    if (!source || !srcWidth || !srcHeight) {
+      return "";
+    }
+    const detector = await getNativeQrDetector();
+    if (detector) {
+      try {
+        const hits = await detector.detect(source);
+        if (Array.isArray(hits) && hits.length > 0 && hits[0].rawValue) {
+          return String(hits[0].rawValue).trim();
+        }
+      } catch (_) {
+        // Fall through to jsQR
+      }
+    }
+    const jsQrFn =
+      (typeof window !== "undefined" && window.jsQR) ||
+      (root && root.jsQR) ||
+      null;
+    if (typeof jsQrFn !== "function" || !canvas) {
+      return "";
+    }
+    const maxDim = 720;
+    const scale = Math.min(1, maxDim / Math.max(srcWidth, srcHeight));
+    const w = Math.max(1, Math.round(srcWidth * scale));
+    const h = Math.max(1, Math.round(srcHeight * scale));
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return "";
+    ctx.drawImage(source, 0, 0, w, h);
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const decoded = jsQrFn(imgData.data, w, h, {
+      inversionAttempts: "attemptBoth",
+    });
+    return decoded && decoded.data ? String(decoded.data).trim() : "";
+  }
+
+  function stopScannerCamera() {
+    if (scannerTimer) {
+      window.clearTimeout(scannerTimer);
+      scannerTimer = null;
+    }
+    if (scannerStream) {
+      try {
+        scannerStream.getTracks().forEach((t) => t.stop());
+      } catch (_) {
+        // Ignore cleanup errors
+      }
+      scannerStream = null;
+    }
+    const video = document.getElementById("qrScannerVideo");
+    if (video) {
+      video.srcObject = null;
+    }
+  }
+
+  function setScannerStatus(message, tone = "muted") {
+    const box = document.getElementById("qrScannerStatus");
+    if (!box) return;
+    if (!message) {
+      box.className = "d-none";
+      box.textContent = "";
+      return;
+    }
+    if (tone === "info" || tone === "warning" || tone === "danger") {
+      box.className = `alert alert-${tone} py-2 px-3 mt-2 mb-0 small`;
+    } else {
+      box.className = "small text-muted mt-2";
+    }
+    box.textContent = message;
+  }
+
+  function deliverScannedValue(rawValue) {
+    const val = String(rawValue || "").trim();
+    if (!val) return;
+    const cb = scannerOnDetect;
+    stopScannerCamera();
+    if (scannerModalInstance) {
+      scannerModalInstance.hide();
+    }
+    if (typeof cb === "function") {
+      cb(val);
+    }
+  }
+
+  async function startScannerCamera(deviceId = "") {
+    const modalEl = document.getElementById("qrScannerModal");
+    if (!modalEl) return;
+    const stage = modalEl.querySelector(".qr-scanner-stage");
+    const video = modalEl.querySelector("#qrScannerVideo");
+    const canvas = modalEl.querySelector("#qrScannerCanvas");
+    const camSel = modalEl.querySelector("#qrCameraSelect");
+    const manualInput = modalEl.querySelector("#qrManualInput");
+
+    stopScannerCamera();
+
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getUserMedia !== "function"
+    ) {
+      if (stage) stage.classList.add("d-none");
+      setScannerStatus(
+        "Camera access requires HTTPS (such as your Netlify URL) or localhost. Upload a QR image or enter an Asset Tag below.",
+        "info",
+      );
+      if (manualInput) manualInput.focus();
+      return;
+    }
+
+    if (stage) stage.classList.remove("d-none");
+    setScannerStatus("Starting camera…");
+
+    const constraints = {
+      video: deviceId
+        ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    };
+
+    try {
+      scannerStream = await navigator.mediaDevices.getUserMedia(constraints);
+      if (!modalEl.classList.contains("show")) {
+        stopScannerCamera();
+        return;
+      }
+      video.srcObject = scannerStream;
+      await video.play().catch(() => {});
+      setScannerStatus("Point your camera at a FuTECH screen QR label.");
+
+      if (navigator.mediaDevices.enumerateDevices && camSel) {
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const videoDevices = devices.filter((d) => d.kind === "videoinput");
+          if (videoDevices.length > 1) {
+            const activeTrack = scannerStream.getVideoTracks()[0];
+            const activeId =
+              (activeTrack && activeTrack.getSettings && activeTrack.getSettings().deviceId) ||
+              deviceId;
+            camSel.innerHTML = videoDevices
+              .map(
+                (d, idx) =>
+                  `<option value="${esc(d.deviceId)}" ${d.deviceId === activeId ? "selected" : ""}>${esc(d.label || `Camera ${idx + 1}`)}</option>`,
+              )
+              .join("");
+            camSel.classList.remove("d-none");
+          } else {
+            camSel.classList.add("d-none");
+          }
+        } catch (_) {
+          camSel.classList.add("d-none");
+        }
+      }
+
+      const pollFrame = async () => {
+        if (!scannerStream || !modalEl.classList.contains("show")) {
+          return;
+        }
+        if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+          const hit = await decodeQrFromSource(
+            video,
+            video.videoWidth,
+            video.videoHeight,
+            canvas,
+          );
+          if (hit) {
+            deliverScannedValue(hit);
+            return;
+          }
+        }
+        scannerTimer = window.setTimeout(pollFrame, 180);
+      };
+      scannerTimer = window.setTimeout(pollFrame, 220);
+    } catch (err) {
+      if (stage) stage.classList.add("d-none");
+      const name = (err && err.name) || "";
+      if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+        setScannerStatus(
+          "No camera was detected on this desktop. You can upload a QR image below, or type / USB-scan an Asset Tag.",
+          "info",
+        );
+      } else if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        setScannerStatus(
+          "Camera access was blocked by your browser. Allow camera permission in the address bar, or upload a QR image below.",
+          "warning",
+        );
+      } else {
+        setScannerStatus(
+          "Could not start camera (" + (err?.message || name || "unavailable") + "). Upload a QR image or enter an Asset Tag below.",
+          "warning",
+        );
+      }
+      if (manualInput) manualInput.focus();
+    }
+  }
+
+  function ensureScannerModal() {
+    let modalEl = document.getElementById("qrScannerModal");
+    if (modalEl) {
+      return modalEl;
+    }
+
+    modalEl = document.createElement("div");
+    modalEl.id = "qrScannerModal";
+    modalEl.className = "modal fade";
+    modalEl.tabIndex = -1;
+    modalEl.setAttribute("aria-labelledby", "qrScannerModalTitle");
+    modalEl.setAttribute("aria-hidden", "true");
+    modalEl.innerHTML = `
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <div>
+              <h5 class="modal-title" id="qrScannerModalTitle">Scan Screen QR Code</h5>
+              <div class="small text-muted">Use your camera, upload a QR image, or enter an Asset Tag.</div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="qr-scanner-stage">
+              <video id="qrScannerVideo" autoplay playsinline muted></video>
+              <div class="qr-scanner-frame" aria-hidden="true"></div>
+            </div>
+            <canvas id="qrScannerCanvas" class="d-none"></canvas>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+              <select id="qrCameraSelect" class="form-select form-select-sm d-none" style="max-width:220px" aria-label="Select camera"></select>
+              <label class="btn btn-sm btn-outline-primary mb-0 ms-auto" for="qrImageFileInput">Upload QR Image</label>
+              <input type="file" id="qrImageFileInput" accept="image/*" class="d-none">
+            </div>
+            <div id="qrScannerStatus" class="small text-muted mt-2"></div>
+            <form id="qrManualForm" class="d-flex gap-2 mt-3">
+              <input type="text" class="form-control form-control-sm" id="qrManualInput" placeholder="Or scan with USB scanner / enter Asset Tag (e.g. SS-2026-0001)" autocomplete="off">
+              <button type="submit" class="btn btn-sm btn-primary">Look Up</button>
+            </form>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modalEl);
+
+    modalEl.addEventListener("shown.bs.modal", () => {
+      startScannerCamera();
+    });
+    modalEl.addEventListener("hidden.bs.modal", () => {
+      stopScannerCamera();
+    });
+
+    const camSel = modalEl.querySelector("#qrCameraSelect");
+    camSel.addEventListener("change", () => {
+      startScannerCamera(camSel.value);
+    });
+
+    const fileInput = modalEl.querySelector("#qrImageFileInput");
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = "";
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = async () => {
+          const canvas = modalEl.querySelector("#qrScannerCanvas");
+          const decoded = await decodeQrFromSource(img, img.naturalWidth, img.naturalHeight, canvas);
+          if (decoded) {
+            deliverScannedValue(decoded);
+          } else {
+            setScannerStatus(
+              "No QR code could be read from that image. Try a clearer crop or enter the Asset Tag below.",
+              "warning",
+            );
+          }
+        };
+        img.onerror = () => {
+          setScannerStatus("Unable to read that image file.", "warning");
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+
+    const manualForm = modalEl.querySelector("#qrManualForm");
+    manualForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = modalEl.querySelector("#qrManualInput");
+      const val = input ? input.value.trim() : "";
+      if (!val) {
+        if (input) input.focus();
+        return;
+      }
+      deliverScannedValue(val);
+    });
+
+    return modalEl;
+  }
+
+  function openScannerModal(onDetect) {
+    scannerOnDetect = typeof onDetect === "function" ? onDetect : null;
+    const modalEl = ensureScannerModal();
+    const manualInput = modalEl.querySelector("#qrManualInput");
+    if (manualInput) manualInput.value = "";
+    const camSel = modalEl.querySelector("#qrCameraSelect");
+    if (camSel) camSel.classList.add("d-none");
+    setScannerStatus("Starting camera…");
+
+    if (typeof window !== "undefined" && window.bootstrap && window.bootstrap.Modal) {
+      if (!scannerModalInstance) {
+        scannerModalInstance = new window.bootstrap.Modal(modalEl);
+      }
+      scannerModalInstance.show();
+    }
+  }
+
   const UnitCodes = {
     getBaseUrl,
+    encodeUnitSnapshot,
+    decodeUnitSnapshot,
     buildPermanentUnitUrl,
     renderQrSvg,
-    renderBarcodeSvg,
     parseScannedCode,
     renderOverviewCard,
     openPrintDialog,
-    // Exposed for automated unit verification
-    _encodeCode128Values: encodeCode128Values,
-    _CODE128_PATTERNS: CODE128_PATTERNS,
+    openScannerModal,
     _buildPrintDocumentHtml: buildPrintDocumentHtml,
   };
 

@@ -40,12 +40,12 @@ try {
         ->fetchColumn();
     $events = $pdo
         ->query(
-            "SELECT e.*,u.serial_number FROM screen_events e JOIN item_units u ON u.id=e.item_unit_id ORDER BY e.recorded_at DESC,e.id DESC LIMIT 8",
+            "SELECT e.*,u.asset_tag,u.serial_number FROM screen_events e JOIN item_units u ON u.id=e.item_unit_id ORDER BY e.recorded_at DESC,e.id DESC LIMIT 8",
         )
         ->fetchAll();
     $repairs = $pdo
         ->query(
-            "SELECT r.id,r.item_unit_id,r.issue_description,r.repair_status,r.technician,r.repair_mode,r.reported_at,u.serial_number,s.customer_name FROM maintenance_logs r JOIN item_units u ON u.id=r.item_unit_id LEFT JOIN screen_sales s ON s.item_unit_id=u.id WHERE r.repair_status<>'resolved' ORDER BY r.reported_at ASC LIMIT 6",
+            "SELECT r.id,r.item_unit_id,r.issue_description,r.repair_status,r.technician,r.repair_mode,r.reported_at,u.asset_tag,u.serial_number,s.customer_name FROM maintenance_logs r JOIN item_units u ON u.id=r.item_unit_id LEFT JOIN screen_sales s ON s.item_unit_id=u.id WHERE r.repair_status<>'resolved' ORDER BY r.reported_at ASC LIMIT 6",
         )
         ->fetchAll();
     inventoryReply(200, [
