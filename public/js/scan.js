@@ -19,6 +19,7 @@
   const statusLabels = {
     in_stock: "In Stock",
     on_demo: "On Demo",
+    on_rental: "On Rental",
     deployed: "Deployed",
     under_repair: "Under Repair",
     sold: "Sold",
@@ -27,6 +28,7 @@
   const statusKinds = {
     in_stock: "success",
     on_demo: "demo",
+    on_rental: "rental",
     deployed: "info",
     under_repair: "repair",
     sold: "sold",
@@ -34,7 +36,7 @@
   };
   const conditionLabels = {
     new: "New",
-    used: "Working / Used",
+    used: "Demo / Used",
     defective: "Defective",
   };
   const touchLabels = {

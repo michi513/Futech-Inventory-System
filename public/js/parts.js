@@ -1,114 +1,111 @@
-let partsUser = null;
-let csrfToken = "";
-let partsModal, stockModal, historyModal;
-let currentPartsPage = 1;
+"use strict";
+
+let currentPartsUser = null;
 let partsById = new Map();
-let stockAction = null;
-let historyPartId = null;
+let partsModal = null;
+let stockModal = null;
+let historyModal = null;
+let currentPartsPage = 1;
 let historyPage = 1;
+let historyPartId = null;
 let partsRequestSequence = 0;
 let historyRequestSequence = 0;
 let savingPart = false;
 let savingStock = false;
+let stockAction = null;
+const partsSortState = { key: "part_name", dir: "asc" };
 
 const partsElement = (id) => document.getElementById(id);
-function partHtml(value) {
-  const element = document.createElement("div");
-  element.textContent = value == null ? "" : String(value);
-  return element.innerHTML;
-}
-function partsError(id, message) {
-  const element = partsElement(id);
-  element.textContent = message;
-  element.classList.toggle("d-none", !message);
-}
-function partsMessage(message, danger = false) {
-  const element = partsElement("pageMessage");
-  element.textContent = message;
-  element.className = `alert ${danger ? "alert-danger" : "alert-success"}${message ? "" : " d-none"}`;
-}
+const partsCanEdit = () =>
+  Boolean(currentPartsUser && ["admin", "staff"].includes(currentPartsUser.role));
+
+const partsHtml = (value) =>
+  String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+
 function partsFailure(error) {
-  return error && error.message
-    ? error.message
-    : "Unable to complete the request. Please try again.";
+  return error?.message || "Something went wrong. Please try again.";
 }
-async function partsApi(url, options = {}) {
-  let response;
-  try {
-    response = await fetch(url, options);
-  } catch (error) {
-    throw new Error(
-      error.message ||
-        "Connection interrupted. Check your connection and try again.",
-    );
+
+function partsMessage(text, isError = false) {
+  if (window.Futech?.notify) {
+    window.Futech.notify(text, isError);
   }
-  if (response.status === 401) {
-    window.location.href = "login.html";
-    throw new Error("Your session expired. Please log in again.");
-  }
-  let data;
-  try {
-    data = await response.json();
-  } catch (_) {
-    throw new Error(
-      "The server returned an unexpected response. Check the PHP setup and database migration.",
-    );
-  }
-  if (!response.ok || !data.success) {
-    const error = new Error(data.error || "Unable to complete the request.");
-    error.status = response.status;
-    throw error;
-  }
-  return data;
 }
+
+function partsError(id, text) {
+  const box = partsElement(id);
+  if (!box) return;
+  box.textContent = text;
+  box.classList.toggle("d-none", !text);
+}
+
 function partsWriteOptions(method, payload) {
   return {
     method,
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   };
 }
-function partsCanEdit() {
-  return ["admin", "staff"].includes(partsUser && partsUser.role);
-}
+
 function newStockRequestKey() {
-  if (window.crypto && typeof window.crypto.randomUUID === "function")
-    return window.crypto.randomUUID();
-  if (window.crypto && typeof window.crypto.getRandomValues === "function") {
-    return Array.from(
-      window.crypto.getRandomValues(new Uint8Array(16)),
-      (byte) => byte.toString(16).padStart(2, "0"),
-    ).join("");
+  return typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+async function partsApi(url, options = {}) {
+  const response = await fetch(url, options);
+  const data = await response.json();
+  if (!response.ok || !data.success) {
+    const err = new Error(data.error || "Request failed.");
+    err.status = response.status;
+    throw err;
   }
-  return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}_${Math.random().toString(36).slice(2)}`;
+  return data;
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
   try {
-    const auth = await partsApi("../api/auth.php?action=me");
-    partsUser = auth.user;
-    mountShell("parts", partsUser);
+    const me = await partsApi("../api/auth.php?action=me");
+    currentPartsUser = me.user;
+    if (typeof mountShell === "function") {
+      mountShell("parts", currentPartsUser);
+    }
+
     partsModal = new bootstrap.Modal(partsElement("partModal"));
     stockModal = new bootstrap.Modal(partsElement("stockModal"));
     historyModal = new bootstrap.Modal(partsElement("historyModal"));
+
     partsElement("partModal").addEventListener("hide.bs.modal", (event) => {
       if (savingPart) event.preventDefault();
     });
     partsElement("stockModal").addEventListener("hide.bs.modal", (event) => {
       if (savingStock) event.preventDefault();
     });
+
     partsElement("logoutBtn").addEventListener("click", async () => {
-      try {
-        await partsApi("../api/auth.php?action=logout", { method: "POST" });
-        window.location.href = "login.html";
-      } catch (error) {
-        partsMessage(partsFailure(error), true);
-      }
+      await partsApi("../api/auth.php?action=logout", { method: "POST" }).catch(() => {});
+      window.location.href = "login.html";
     });
+
+    const qs = new URLSearchParams(location.search);
+    if (qs.get("low_stock") === "1") {
+      partsElement("filterStock").value = "low_stock";
+    }
+
     partsElement("addPartBtn").classList.toggle("d-none", !partsCanEdit());
     partsElement("addPartBtn").addEventListener("click", openAddPart);
     partsElement("partForm").addEventListener("submit", savePart);
     partsElement("stockForm").addEventListener("submit", saveStockMovement);
+    partsElement("exportPartsCsvBtn").addEventListener("click", () => {
+      exportPartsCsv().catch((err) => partsMessage(partsFailure(err), true));
+    });
+
     partsElement("partsTableBody").addEventListener("click", async (event) => {
       const button = event.target.closest("button[data-action]");
       if (!button) return;
@@ -116,16 +113,15 @@ document.addEventListener("DOMContentLoaded", async () => {
       button.disabled = true;
       try {
         if (button.dataset.action === "history") await openPartHistory(id);
-        else if (partsCanEdit() && button.dataset.action === "edit")
-          await openEditPart(id);
-        else if (partsCanEdit())
-          await openStockAction(id, button.dataset.action);
-      } catch (error) {
-        partsMessage(partsFailure(error), true);
+        else if (partsCanEdit() && button.dataset.action === "edit") await openEditPart(id);
+        else if (partsCanEdit()) await openStockAction(id, button.dataset.action);
+      } catch (err) {
+        partsMessage(partsFailure(err), true);
       } finally {
         button.disabled = false;
       }
     });
+
     let searchTimer;
     partsElement("searchInput").addEventListener("input", () => {
       clearTimeout(searchTimer);
@@ -140,6 +136,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         loadParts();
       }),
     );
+
     partsElement("previousPageBtn").addEventListener("click", () => {
       currentPartsPage = Math.max(1, currentPartsPage - 1);
       loadParts();
@@ -156,9 +153,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       historyPage += 1;
       loadPartHistory();
     });
+
     const metadata = await partsApi("../api/parts.php?action=meta");
-    csrfToken = metadata.csrf_token;
-    for (const location of metadata.locations) {
+    for (const location of metadata.locations || []) {
       for (const id of ["filterLocation", "partLocation"]) {
         const option = document.createElement("option");
         option.value = location.id;
@@ -167,95 +164,126 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     }
     await loadParts();
-  } catch (error) {
-    partsMessage(partsFailure(error), true);
+  } catch (err) {
+    partsMessage(partsFailure(err), true);
     partsElement("partsTableBody").innerHTML =
-      '<tr><td colspan="5" class="text-center text-muted py-4">Parts could not be loaded. Refresh after resolving the error above.</td></tr>';
+      '<tr><td colspan="6" class="text-center text-muted py-4">Parts could not be loaded.</td></tr>';
   }
 });
+
+function buildPartsQuery(perPage = 25, pageOverride = null) {
+  const query = new URLSearchParams({
+    search: partsElement("searchInput").value.trim(),
+    location_id: partsElement("filterLocation").value,
+    status: partsElement("filterStock").value,
+    page: String(pageOverride || currentPartsPage),
+    per_page: String(perPage),
+  });
+  if (partsSortState.key) {
+    query.set("sort_key", partsSortState.key);
+    query.set("sort_dir", partsSortState.dir);
+  }
+  return query;
+}
+
+async function exportPartsCsv() {
+  const data = await partsApi(`../api/parts.php?${buildPartsQuery(1000, 1)}`);
+  window.TableTools.exportCsv(
+    `parts-available-${new Date().toISOString().slice(0, 10)}.csv`,
+    [
+      { label: "Part Name", key: "part_name" },
+      { label: "Quantity Available", key: "quantity" },
+      { label: "Reorder Level", key: "reorder_level" },
+      { label: "Low Stock", value: (p) => (p.is_low_stock ? "Yes" : "No") },
+      { label: "Location", value: (p) => p.location_name || "Unassigned" },
+      { label: "Notes", key: "notes" },
+      { label: "Updated At", key: "updated_at" },
+    ],
+    data.parts || [],
+  );
+}
 
 async function loadParts() {
   const sequence = ++partsRequestSequence;
   const tbody = partsElement("partsTableBody");
   tbody.innerHTML =
-    '<tr><td colspan="5" class="text-center text-muted py-4">Loading parts...</td></tr>';
+    '<tr><td colspan="6" class="text-center text-muted py-4">Loading parts...</td></tr>';
   partsElement("previousPageBtn").disabled = true;
   partsElement("nextPageBtn").disabled = true;
-  const query = new URLSearchParams({
-    search: partsElement("searchInput").value.trim(),
-    location_id: partsElement("filterLocation").value,
-    status: partsElement("filterStock").value,
-    page: String(currentPartsPage),
-  });
+
   try {
-    const data = await partsApi(`../api/parts.php?${query}`);
+    const data = await partsApi(`../api/parts.php?${buildPartsQuery(25)}`);
     if (sequence !== partsRequestSequence) return;
     currentPartsPage = data.page;
-    partsById = new Map(data.parts.map((part) => [Number(part.id), part]));
-    partsElement("statParts").textContent = Number(
-      data.stats.entries,
-    ).toLocaleString();
-    partsElement("statAvailable").textContent = Number(
-      data.stats.available,
-    ).toLocaleString();
-    partsElement("statEmpty").textContent = Number(
-      data.stats.empty,
-    ).toLocaleString();
+    partsById = new Map((data.parts || []).map((part) => [Number(part.id), part]));
+    partsElement("statParts").textContent = Number(data.stats?.entries || 0).toLocaleString();
+    partsElement("statAvailable").textContent = Number(data.stats?.available || 0).toLocaleString();
+    partsElement("statLowStock").textContent = Number(data.stats?.low_stock || 0).toLocaleString();
+    partsElement("statEmpty").textContent = Number(data.stats?.empty || 0).toLocaleString();
     partsElement("pageInfo").textContent =
       `${data.total} part entries · Page ${data.page} of ${data.total_pages}`;
     partsElement("previousPageBtn").disabled = data.page <= 1;
     partsElement("nextPageBtn").disabled = data.page >= data.total_pages;
+
     if (!data.parts.length) {
       tbody.innerHTML =
-        '<tr><td colspan="5" class="text-center text-muted py-4">No parts match these filters.</td></tr>';
-      return true;
-    }
-    const button = (
-      action,
-      id,
-      label,
-      className = "btn-outline-secondary",
-      disabled = false,
-    ) =>
-      `<button type="button" class="btn btn-sm ${className}" data-action="${action}" data-id="${Number(id)}"${disabled ? " disabled" : ""}>${label}</button>`;
-    tbody.innerHTML = data.parts
-      .map(
-        (part) => `<tr>
-            <td data-label="Part Name"><strong>${partHtml(part.part_name)}</strong></td>
-            <td data-label="Available"><span class="pill ${Number(part.quantity) > 0 ? "pill-success" : "pill-neutral"}">${Number(part.quantity).toLocaleString()} pcs</span></td>
-            <td data-label="Location">${partHtml(part.location_name || "Unassigned")}</td>
-            <td data-label="Notes" class="parts-notes">${partHtml(part.notes || "—")}</td>
+        '<tr><td colspan="6" class="text-center text-muted py-4">No parts match these filters.</td></tr>';
+    } else {
+      const button = (action, id, label, className = "btn-outline-secondary", disabled = false) =>
+        `<button type="button" class="btn btn-sm ${className}" data-action="${action}" data-id="${Number(id)}"${disabled ? " disabled" : ""}>${label}</button>`;
+      tbody.innerHTML = data.parts
+        .map(
+          (part) => `<tr>
+            <td data-label="Part Name"><strong>${partsHtml(part.part_name)}</strong>${part.is_low_stock ? ` <span class="pill pill-warn ms-1">Low Stock</span>` : ""}</td>
+            <td data-label="Available"><span class="pill ${Number(part.quantity) > 0 ? (part.is_low_stock ? "pill-warn" : "pill-success") : "pill-neutral"}">${Number(part.quantity).toLocaleString()} pcs</span></td>
+            <td data-label="Reorder Level">${Number(part.reorder_level || 0) > 0 ? Number(part.reorder_level).toLocaleString() : "—"}</td>
+            <td data-label="Location">${partsHtml(part.location_name || "Unassigned")}</td>
+            <td data-label="Notes" class="parts-notes">${partsHtml(part.notes || "—")}</td>
             <td data-label="Actions"><div class="parts-actions">
-                ${partsCanEdit() ? button("in", part.id, "Stock In", "btn-outline-success") + button("out", part.id, "Stock Out", "btn-outline-warning", Number(part.quantity) === 0) + button("edit", part.id, "Edit") : ""}
-                ${button("history", part.id, "History")}
+              ${partsCanEdit() ? button("in", part.id, "Stock In", "btn-outline-success") + button("out", part.id, "Stock Out", "btn-outline-warning", Number(part.quantity) === 0) + button("edit", part.id, "Edit") : ""}
+              ${button("history", part.id, "History")}
             </div></td>
-        </tr>`,
-      )
-      .join("");
+          </tr>`,
+        )
+        .join("");
+    }
+
+    if (window.TableTools?.bindSortHeaders) {
+      window.TableTools.bindSortHeaders(
+        partsElement("partsTableHost"),
+        partsSortState,
+        () => {
+          currentPartsPage = 1;
+          loadParts();
+        },
+      );
+    }
     return true;
-  } catch (error) {
+  } catch (err) {
     if (sequence !== partsRequestSequence) return;
-    partsMessage(partsFailure(error), true);
+    partsMessage(partsFailure(err), true);
     partsElement("pageInfo").textContent = "";
     tbody.innerHTML =
-      '<tr><td colspan="5" class="text-center text-danger py-4">Unable to load parts.</td></tr>';
+      '<tr><td colspan="6" class="text-center text-danger py-4">Unable to load parts.</td></tr>';
     return false;
   }
 }
+
 function openAddPart() {
   if (!partsCanEdit() || savingPart) return;
   partsElement("partForm").reset();
   partsElement("partId").value = "";
+  partsElement("partReorderLevel").value = "0";
   partsElement("openingQuantity").value = "0";
   partsElement("openingQuantity").disabled = false;
   partsElement("openingQuantityGroup").classList.remove("d-none");
   partsElement("partLocation").disabled = false;
-  partsElement("partLocationHint").textContent =
-    "Choose where this stock is kept.";
+  partsElement("partLocationHint").textContent = "Choose where this stock is kept.";
   partsElement("partModalTitle").textContent = "Add Part";
   partsError("partFormError", "");
   partsModal.show();
 }
+
 async function openEditPart(id) {
   if (savingPart) return;
   const data = await partsApi(`../api/parts.php?id=${id}`);
@@ -263,6 +291,7 @@ async function openEditPart(id) {
   partsElement("partId").value = part.id;
   partsElement("partName").value = part.part_name;
   partsElement("partLocation").value = part.location_id || "";
+  partsElement("partReorderLevel").value = Number(part.reorder_level || 0);
   partsElement("partNotes").value = part.notes || "";
   partsElement("openingQuantity").disabled = true;
   partsElement("openingQuantityGroup").classList.add("d-none");
@@ -275,6 +304,7 @@ async function openEditPart(id) {
   partsError("partFormError", "");
   partsModal.show();
 }
+
 async function savePart(event) {
   event.preventDefault();
   if (savingPart || !partsCanEdit()) return;
@@ -284,6 +314,7 @@ async function savePart(event) {
   const payload = {
     part_name: partsElement("partName").value.trim(),
     location_id: partsElement("partLocation").value || null,
+    reorder_level: Number(partsElement("partReorderLevel").value || 0),
     notes: partsElement("partNotes").value.trim(),
   };
   if (id) payload.id = Number(id);
@@ -296,28 +327,27 @@ async function savePart(event) {
   partsElement("savePartBtn").disabled = true;
   partsError("partFormError", "");
   try {
-    await partsApi(
-      "../api/parts.php",
-      partsWriteOptions(id ? "PUT" : "POST", payload),
-    );
+    await partsApi("../api/parts.php", partsWriteOptions(id ? "PUT" : "POST", payload));
     savingPart = false;
     partsModal.hide();
     partsMessage(id ? "Part details updated." : "Part added.");
+    window.Futech?.refreshAlerts?.();
     await loadParts();
-  } catch (error) {
-    partsError("partFormError", partsFailure(error));
+  } catch (err) {
+    partsError("partFormError", partsFailure(err));
   } finally {
     savingPart = false;
     partsElement("savePartBtn").disabled = false;
   }
 }
+
 async function openStockAction(id, type) {
-  if (savingStock) return;
-  if (!["in", "out"].includes(type)) return;
+  if (savingStock || !["in", "out"].includes(type)) return;
   const data = await partsApi(`../api/parts.php?id=${id}`);
   const part = data.part;
-  if (type === "out" && Number(part.quantity) === 0)
+  if (type === "out" && Number(part.quantity) === 0) {
     throw new Error("This part is out of stock.");
+  }
   stockAction = {
     id: Number(id),
     type,
@@ -329,24 +359,18 @@ async function openStockAction(id, type) {
     `${part.part_name} · ${part.location_name || "Unassigned"}`;
   partsElement("stockAvailable").textContent =
     `Available now: ${Number(part.quantity).toLocaleString()} pcs`;
-  partsElement("stockModalTitle").textContent =
-    type === "in" ? "Stock In" : "Stock Out";
-  partsElement("saveStockBtn").textContent =
-    type === "in" ? "Record Stock In" : "Record Stock Out";
-  partsElement("stockQuantity").max =
-    type === "out" ? String(part.quantity) : "2147483647";
+  partsElement("stockModalTitle").textContent = type === "in" ? "Stock In" : "Stock Out";
+  partsElement("saveStockBtn").textContent = type === "in" ? "Record Stock In" : "Record Stock Out";
+  partsElement("stockQuantity").max = type === "out" ? String(part.quantity) : "2147483647";
   partsError("stockFormError", "");
   stockModal.show();
 }
+
 async function saveStockMovement(event) {
   event.preventDefault();
-  if (
-    savingStock ||
-    !partsCanEdit() ||
-    !stockAction ||
-    !partsElement("stockForm").reportValidity()
-  )
+  if (savingStock || !partsCanEdit() || !stockAction || !partsElement("stockForm").reportValidity()) {
     return;
+  }
   const quantity = Number(partsElement("stockQuantity").value);
   const reason = partsElement("stockReason").value.trim();
   if (!Number.isInteger(quantity) || quantity < 1 || !reason) {
@@ -364,30 +388,20 @@ async function saveStockMovement(event) {
   savingStock = true;
   partsElement("saveStockBtn").disabled = true;
   partsError("stockFormError", "");
-  // Prevent reopening/editing another request while this stock action is pending.
   partsElement("stockQuantity").disabled = true;
   partsElement("stockReason").disabled = true;
   try {
-    await partsApi(
-      "../api/parts.php?action=movement",
-      partsWriteOptions("POST", payload),
-    );
+    await partsApi("../api/parts.php?action=movement", partsWriteOptions("POST", payload));
     savingStock = false;
     stockModal.hide();
     stockAction = null;
-    partsMessage(
-      action.type === "in"
-        ? "Stock received and recorded."
-        : "Stock issued and recorded.",
-    );
+    partsMessage(action.type === "in" ? "Stock received and recorded." : "Stock issued and recorded.");
+    window.Futech?.refreshAlerts?.();
     await loadParts();
-  } catch (error) {
+  } catch (err) {
     partsError(
       "stockFormError",
-      partsFailure(error) +
-        (error.status
-          ? ""
-          : " Retry the same entry to avoid recording it twice."),
+      partsFailure(err) + (err.status ? "" : " Retry the same entry to avoid recording it twice."),
     );
   } finally {
     savingStock = false;
@@ -396,6 +410,7 @@ async function saveStockMovement(event) {
     partsElement("stockReason").disabled = false;
   }
 }
+
 async function openPartHistory(id) {
   historyPartId = Number(id);
   historyPage = 1;
@@ -405,6 +420,7 @@ async function openPartHistory(id) {
   historyModal.show();
   await loadPartHistory();
 }
+
 async function loadPartHistory() {
   const sequence = ++historyRequestSequence;
   partsElement("historyTableBody").innerHTML =
@@ -418,26 +434,27 @@ async function loadPartHistory() {
     if (sequence !== historyRequestSequence) return;
     historyPage = data.page;
     partsError("historyError", "");
-    partsElement("historyPageInfo").textContent =
-      `Page ${data.page} of ${data.total_pages}`;
+    partsElement("historyPageInfo").textContent = `Page ${data.page} of ${data.total_pages}`;
     partsElement("historyPreviousBtn").disabled = data.page <= 1;
     partsElement("historyNextBtn").disabled = data.page >= data.total_pages;
-    const labels = { opening: "Opening", in: "Stock In", out: "Stock Out" };
+    const moveLabels = { opening: "Opening", in: "Stock In", out: "Stock Out" };
     partsElement("historyTableBody").innerHTML = data.movements.length
       ? data.movements
           .map(
             (movement) => `<tr>
-            <td>${partHtml(movement.created_at)}</td><td>${labels[movement.movement_type] || "—"}</td>
+            <td>${partsHtml(movement.created_at)}</td>
+            <td>${moveLabels[movement.movement_type] || "—"}</td>
             <td>${movement.movement_type === "out" ? "−" : "+"}${Number(movement.quantity).toLocaleString()}</td>
             <td>${Number(movement.balance_before).toLocaleString()} → ${Number(movement.balance_after).toLocaleString()}</td>
-            <td class="parts-notes">${partHtml(movement.reason)}</td><td>${partHtml(movement.performed_by_name)}</td>
-        </tr>`,
+            <td class="parts-notes">${partsHtml(movement.reason)}${movement.repair_id ? ` <a href="repairs.html" class="small">(Repair #${movement.repair_id})</a>` : ""}</td>
+            <td>${partsHtml(movement.performed_by_name)}</td>
+          </tr>`,
           )
           .join("")
       : '<tr><td colspan="6" class="text-center text-muted py-4">No stock movements recorded yet.</td></tr>';
-  } catch (error) {
+  } catch (err) {
     if (sequence !== historyRequestSequence) return;
-    partsError("historyError", partsFailure(error));
+    partsError("historyError", partsFailure(err));
     partsElement("historyPageInfo").textContent = "";
     partsElement("historyTableBody").innerHTML = "";
   }

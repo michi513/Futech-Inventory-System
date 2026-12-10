@@ -1,18 +1,23 @@
 "use strict";
 
-const CACHE_NAME = "futech-qr-offline-v3";
+const CACHE_NAME = "futech-qr-scan-v2";
 const SHELL_ASSETS = [
   "./scan.html",
   "./login.html",
-  "./css/theme.css?v=qr3",
+  "./rentals.html",
+  "./css/theme.css?v=v2",
   "./vendor/bootstrap.min.css",
   "./vendor/bootstrap.bundle.min.js",
-  "./vendor/qrcodegen.js?v=qr3",
-  "./js/unit_codes.js?v=qr3",
-  "./js/scan.js?v=qr3",
-  "./js/supabase-config.js",
-  "./js/supabase-client.js",
-  "./js/supabase-api.js",
+  "./vendor/supabase.min.js?v=v2",
+  "./vendor/qrcodegen.js?v=v2",
+  "./vendor/jsQR.min.js?v=v2",
+  "./js/unit_codes.js?v=v2",
+  "./js/table_tools.js?v=v2",
+  "./js/attachments.js?v=v2",
+  "./js/scan.js?v=v2",
+  "./js/supabase-config.js?v=v2",
+  "./js/supabase-client.js?v=v2",
+  "./js/supabase-api.js?v=v2",
 ];
 
 self.addEventListener("install", (event) => {
@@ -35,7 +40,12 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k.startsWith("futech-qr-offline-") && k !== CACHE_NAME)
+            .filter(
+              (k) =>
+                (k.startsWith("futech-qr-offline-") ||
+                  k.startsWith("futech-qr-scan-")) &&
+                k !== CACHE_NAME,
+            )
             .map((k) => caches.delete(k)),
         ),
       )

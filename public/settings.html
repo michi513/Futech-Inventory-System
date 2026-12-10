@@ -5,32 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Settings — Futech Inventory System</title>
     <link href="vendor/bootstrap.min.css" rel="stylesheet" />
-
-    <link rel="stylesheet" href="css/theme.css?v=tracking2" />
-    <style>
-      .nav-tabs .nav-link.active {
-        font-weight: 600;
-        color: var(--brand);
-        border-color: var(--border-color) var(--border-color) #fff;
-      }
-      .nav-tabs .nav-link {
-        color: var(--text-secondary);
-      }
-    </style>
+    <link rel="stylesheet" href="css/theme.css?v=v2" />
   </head>
   <body>
     <div id="appShell"></div>
 
-    <div class="main-content">
+    <main class="main-content" id="pageContent">
       <div class="topbar">
         <div>
-          <p class="breadcrumb"><i class="ti ti-home"></i> Home / Settings</p>
-          <p class="page-title">Settings</p>
+          <p class="breadcrumb">Admin / Settings</p>
+          <h1 class="page-title">Settings</h1>
+          <p class="page-description">
+            Manage lookup lists for operating systems, categories, and features.
+          </p>
         </div>
-        <div class="d-flex align-items-center gap-3">
-          <a href="index.html" class="btn btn-sm btn-outline-primary"
-            >← Dashboard</a
-          >
+        <div class="d-flex align-items-center flex-wrap gap-2">
           <div class="user-chip">
             <div class="user-avatar" id="topbarUserAvatar"></div>
             <div>
@@ -38,109 +27,93 @@
               <p class="user-role" id="topbarUserRole"></p>
             </div>
           </div>
-          <button class="btn btn-sm btn-outline-secondary" id="logoutBtn">
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="logoutBtn">
             Log Out
           </button>
         </div>
       </div>
 
-      <ul class="nav nav-tabs mb-3" id="settingsTabs">
-        <li class="nav-item">
-          <button class="nav-link active" data-tab="locations">
-            Locations
-          </button>
-        </li>
-        <li class="nav-item">
-          <button class="nav-link" data-tab="operating_systems">
-            Operating Systems
-          </button>
-        </li>
-        <li class="nav-item">
-          <button class="nav-link" data-tab="categories">Categories</button>
-        </li>
-        <li class="nav-item">
-          <button class="nav-link" data-tab="features">Features</button>
-        </li>
-      </ul>
+      <div id="appFeedback" class="d-none" role="status" aria-live="polite"></div>
+
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <ul class="nav nav-tabs mb-0" id="settingsTabs">
+          <li class="nav-item">
+            <button type="button" class="nav-link active" data-tab="operating_systems">
+              Operating Systems
+            </button>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="nav-link" data-tab="categories">
+              Categories
+            </button>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="nav-link" data-tab="features">
+              Features
+            </button>
+          </li>
+        </ul>
+        <a href="locations.html" class="btn btn-sm btn-outline-secondary">
+          Manage Warehouses &amp; Locations &rarr;
+        </a>
+      </div>
 
       <div class="card-flat">
         <div class="d-flex justify-content-end mb-3">
-          <button class="btn-brand" id="addItemBtn">Add</button>
+          <button type="button" class="btn-brand" id="addItemBtn">Add Operating System</button>
         </div>
         <div class="table-flat">
-          <table class="table align-middle mb-0" id="settingsTable">
-            <thead>
-              <tr id="settingsTableHead"></tr>
-            </thead>
-            <tbody id="settingsTableBody">
-              <tr>
-                <td class="text-center text-muted py-4">Loading...</td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="table-responsive" tabindex="0" role="region" aria-label="Settings lookup items">
+            <table class="table align-middle mb-0" id="settingsTable">
+              <thead>
+                <tr id="settingsTableHead"></tr>
+              </thead>
+              <tbody id="settingsTableBody">
+                <tr>
+                  <td class="text-center text-muted py-4">Loading...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
-    </div>
+    </main>
 
     <!-- Add/Edit Modal -->
-    <div class="modal fade" id="itemModal" tabindex="-1">
+    <div class="modal fade" id="itemModal" tabindex="-1" aria-labelledby="itemModalTitle">
       <div class="modal-dialog">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title" id="itemModalTitle">Add</h5>
-            <button
-              type="button"
-              class="btn-close"
-              data-bs-dismiss="modal"
-            ></button>
+            <h2 class="modal-title fs-5" id="itemModalTitle">Add</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
-            <div id="itemFormError" class="alert alert-danger d-none"></div>
+            <div id="itemFormError" class="alert alert-danger d-none" role="alert"></div>
             <form id="itemForm">
               <input type="hidden" id="itemId" />
-
               <div class="mb-3 field-name">
-                <label class="form-label">Name *</label>
-                <input type="text" class="form-control" id="fieldName" />
-              </div>
-
-              <div class="mb-3 field-location d-none">
-                <label class="form-label">Type</label>
-                <select class="form-select" id="fieldType">
-                  <option value="warehouse">Warehouse</option>
-                  <option value="branch">Branch</option>
-                  <option value="client_site">Client Site</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-              <div class="mb-3 field-location d-none">
-                <label class="form-label">Address</label>
-                <input type="text" class="form-control" id="fieldAddress" />
+                <label class="form-label" for="fieldName">Name *</label>
+                <input type="text" class="form-control" id="fieldName" required maxlength="100" />
               </div>
             </form>
           </div>
           <div class="modal-footer">
-            <button
-              type="button"
-              class="btn btn-secondary"
-              data-bs-dismiss="modal"
-            >
-              Cancel
-            </button>
-            <button type="button" class="btn btn-primary" id="saveItemBtn">
-              Save Changes
-            </button>
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary" id="saveItemBtn">Save Changes</button>
           </div>
         </div>
       </div>
     </div>
 
     <script src="vendor/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-    <script src="js/supabase-config.js"></script>
-    <script src="js/supabase-client.js"></script>
-    <script src="js/supabase-api.js"></script>
-    <script src="js/shell.js?v=tracking2"></script>
-    <script src="js/settings.js?v=tracking2"></script>
+    <script src="vendor/supabase.min.js?v=v2"></script>
+    <script src="js/supabase-config.js?v=v2"></script>
+    <script src="js/supabase-client.js?v=v2"></script>
+    <script src="js/supabase-api.js?v=v2"></script>
+    <script src="js/shell.js?v=v2"></script>
+    <script src="vendor/qrcodegen.js?v=v2"></script>
+    <script src="vendor/jsQR.min.js?v=v2"></script>
+    <script src="js/unit_codes.js?v=v2"></script>
+    <script src="js/settings.js?v=v2"></script>
   </body>
 </html>

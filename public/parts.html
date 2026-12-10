@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Parts Available — Futech Inventory System</title>
     <link href="vendor/bootstrap.min.css" rel="stylesheet" />
-
-    <link rel="stylesheet" href="css/theme.css?v=tracking3" />
+    <link rel="stylesheet" href="css/theme.css?v=v2" />
   </head>
   <body>
     <div id="appShell"></div>
@@ -16,11 +15,10 @@
           <p class="breadcrumb">Workspace / Parts Available</p>
           <h1 class="page-title">Parts Available</h1>
           <p class="page-description">
-            Available quantities, stock movements and storage locations in one
-            place.
+            Available quantities, reorder alerts, stock movements and storage locations.
           </p>
         </div>
-        <div class="d-flex align-items-center gap-3">
+        <div class="d-flex align-items-center flex-wrap gap-2">
           <button class="btn-brand d-none" id="addPartBtn" type="button">
             Add Part
           </button>
@@ -31,91 +29,80 @@
               <p class="user-role" id="topbarUserRole"></p>
             </div>
           </div>
-          <button
-            class="btn btn-sm btn-outline-secondary"
-            id="logoutBtn"
-            type="button"
-          >
+          <button class="btn btn-sm btn-outline-secondary" id="logoutBtn" type="button">
             Log Out
           </button>
         </div>
       </div>
-      <div
-        id="appFeedback"
-        class="d-none"
-        role="status"
-        aria-live="polite"
-      ></div>
-      <div
-        id="pageMessage"
-        class="alert d-none"
-        role="status"
-        aria-live="polite"
-      ></div>
+      <div id="appFeedback" class="d-none" role="status" aria-live="polite"></div>
+
       <div class="stats-grid parts-stats-grid">
         <div class="metric-card">
           <div class="metric-top">
-            <span class="metric-label">Part Entries</span
-            ><span class="metric-dot"></span>
+            <span class="metric-label">Part Entries</span><span class="metric-dot"></span>
           </div>
           <div class="metric-value" id="statParts">—</div>
           <div class="metric-sub">Parts registered in the catalogue</div>
         </div>
         <div class="metric-card">
           <div class="metric-top">
-            <span class="metric-label">Pieces Available</span
-            ><span class="metric-dot"></span>
+            <span class="metric-label">Pieces Available</span><span class="metric-dot"></span>
           </div>
           <div class="metric-value" id="statAvailable">—</div>
           <div class="metric-sub">Total quantity currently in stock</div>
         </div>
         <div class="metric-card">
           <div class="metric-top">
-            <span class="metric-label">Out of Stock</span
-            ><span class="metric-dot"></span>
+            <span class="metric-label">Low Stock Alerts</span><span class="metric-dot"></span>
+          </div>
+          <div class="metric-value" id="statLowStock">—</div>
+          <div class="metric-sub">At or below reorder threshold</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-top">
+            <span class="metric-label">Out of Stock</span><span class="metric-dot"></span>
           </div>
           <div class="metric-value" id="statEmpty">—</div>
           <div class="metric-sub">Entries with no remaining pieces</div>
         </div>
       </div>
+
       <div class="card-flat filter-bar parts-filters">
         <div>
-          <label class="" for="searchInput">Search</label>
-          <input
-            class="form-control"
-            id="searchInput"
-            placeholder="Part name, location, or notes"
-            maxlength="150"
-          />
+          <label for="searchInput">Search</label>
+          <input class="form-control" id="searchInput" placeholder="Part name, location, or notes" maxlength="150" />
         </div>
         <div>
-          <label class="" for="filterLocation">Location</label
-          ><select class="form-select" id="filterLocation">
+          <label for="filterLocation">Location</label>
+          <select class="form-select" id="filterLocation">
             <option value="">All Locations</option>
             <option value="unassigned">Unassigned</option>
           </select>
         </div>
         <div>
-          <label class="" for="filterStock">Stock</label
-          ><select class="form-select" id="filterStock">
+          <label for="filterStock">Stock Status</label>
+          <select class="form-select" id="filterStock">
             <option value="">All Parts</option>
             <option value="available">Available</option>
+            <option value="low_stock">Low Stock</option>
             <option value="empty">Out of Stock</option>
           </select>
         </div>
+        <div class="d-flex align-items-end">
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="exportPartsCsvBtn">
+            Export CSV
+          </button>
+        </div>
       </div>
-      <div class="table-flat">
-        <div
-          class="table-responsive"
-          tabindex="0"
-          role="region"
-          aria-label="Available parts"
-        >
+
+      <div class="table-flat" id="partsTableHost">
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Available parts">
           <table class="table align-middle mb-0 parts-table">
             <thead>
               <tr>
-                <th>Part Name</th>
-                <th>Available</th>
+                <th data-sort-key="part_name">Part Name</th>
+                <th data-sort-key="quantity">Available</th>
+                <th data-sort-key="reorder_level">Reorder Level</th>
                 <th>Location</th>
                 <th>Notes</th>
                 <th class="text-end">Actions</th>
@@ -123,252 +110,125 @@
             </thead>
             <tbody id="partsTableBody">
               <tr>
-                <td colspan="5" class="text-center text-muted py-4">
-                  Loading parts...
-                </td>
+                <td colspan="6" class="text-center text-muted py-4">Loading parts...</td>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
+
       <div class="record-count">
-        <span class="" id="pageInfo" aria-live="polite"></span>
+        <span id="pageInfo" aria-live="polite"></span>
         <div class="d-flex gap-2">
-          <button
-            class="btn btn-sm btn-outline-secondary"
-            id="previousPageBtn"
-            type="button"
-            disabled
-          >
-            Previous</button
-          ><button
-            class="btn btn-sm btn-outline-secondary"
-            id="nextPageBtn"
-            type="button"
-            disabled
-          >
-            Next
-          </button>
+          <button class="btn btn-sm btn-outline-secondary" id="previousPageBtn" type="button" disabled>Previous</button>
+          <button class="btn btn-sm btn-outline-secondary" id="nextPageBtn" type="button" disabled>Next</button>
         </div>
       </div>
     </main>
 
-    <div
-      class="modal fade"
-      id="partModal"
-      tabindex="-1"
-      aria-labelledby="partModalTitle"
-      aria-hidden="true"
-    >
+    <div class="modal fade" id="partModal" tabindex="-1" aria-labelledby="partModalTitle" aria-hidden="true">
       <div class="modal-dialog modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
             <div>
               <h2 class="modal-title fs-5" id="partModalTitle">Add Part</h2>
-              <p class="form-intro mb-0">
-                Keep part details together. Quantity changes are recorded
-                through Stock In and Stock Out.
-              </p>
+              <p class="form-intro mb-0">Keep part details together. Quantity changes use Stock In, Stock Out, or Repair deductions.</p>
             </div>
-            <button
-              class="btn-close"
-              type="button"
-              data-bs-dismiss="modal"
-              aria-label="Close"
-            ></button>
+            <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <form id="partForm">
             <div class="modal-body">
-              <div
-                class="alert alert-danger d-none"
-                id="partFormError"
-                role="alert"
-              ></div>
+              <div class="alert alert-danger d-none" id="partFormError" role="alert"></div>
               <input id="partId" type="hidden" />
               <div class="form-grid">
                 <div class="form-section">PART DETAILS</div>
                 <div class="field-wide">
-                  <label class="form-label" for="partName">Part Name *</label
-                  ><input
-                    class="form-control"
-                    id="partName"
-                    required
-                    maxlength="150"
-                    placeholder="e.g. Backlight — 43 inch"
-                  />
+                  <label class="form-label" for="partName">Part Name *</label>
+                  <input class="form-control" id="partName" required maxlength="150" placeholder="e.g. Backlight — 43 inch" />
                 </div>
-                <div class="">
-                  <label class="form-label" for="partLocation">Location</label
-                  ><select class="form-select" id="partLocation">
+                <div>
+                  <label class="form-label" for="partLocation">Location</label>
+                  <select class="form-select" id="partLocation">
                     <option value="">Unassigned</option>
                   </select>
-                  <p class="form-text mb-0" id="partLocationHint">
-                    Choose where this stock is kept.
-                  </p>
+                  <p class="form-text mb-0" id="partLocationHint">Choose where this stock is kept.</p>
                 </div>
-                <div class="" id="openingQuantityGroup">
-                  <label class="form-label" for="openingQuantity"
-                    >Opening Quantity *</label
-                  ><input
-                    class="form-control"
-                    id="openingQuantity"
-                    type="number"
-                    value="0"
-                    min="0"
-                    max="2147483647"
-                    step="1"
-                    required
-                  />
-                  <p class="form-text mb-0">
-                    Enter your actual count. Further changes use Stock In or
-                    Stock Out.
-                  </p>
+                <div>
+                  <label class="form-label" for="partReorderLevel">Low-Stock Reorder Level</label>
+                  <input class="form-control" id="partReorderLevel" type="number" value="0" min="0" max="2147483647" step="1" />
+                  <p class="form-text mb-0">Alert when stock drops to or below this number (0 = off).</p>
+                </div>
+                <div id="openingQuantityGroup">
+                  <label class="form-label" for="openingQuantity">Opening Quantity *</label>
+                  <input class="form-control" id="openingQuantity" type="number" value="0" min="0" max="2147483647" step="1" required />
+                  <p class="form-text mb-0">Further changes use Stock In or Stock Out.</p>
                 </div>
                 <div class="field-wide">
-                  <label class="form-label" for="partNotes">Notes</label
-                  ><textarea
-                    class="form-control"
-                    id="partNotes"
-                    rows="3"
-                    maxlength="5000"
-                    placeholder="Compatible screen sizes, part specifications, or storage details"
-                  ></textarea>
+                  <label class="form-label" for="partNotes">Notes</label>
+                  <textarea class="form-control" id="partNotes" rows="3" maxlength="5000" placeholder="Compatible screen sizes, part specifications, or storage details"></textarea>
                 </div>
               </div>
             </div>
             <div class="modal-footer">
-              <button
-                class="btn btn-secondary"
-                type="button"
-                data-bs-dismiss="modal"
-              >
-                Cancel</button
-              ><button class="btn btn-primary" id="savePartBtn" type="submit">
-                Save Part
-              </button>
+              <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Cancel</button>
+              <button class="btn btn-primary" id="savePartBtn" type="submit">Save Part</button>
             </div>
           </form>
         </div>
       </div>
     </div>
 
-    <div
-      class="modal fade"
-      id="stockModal"
-      tabindex="-1"
-      aria-labelledby="stockModalTitle"
-      aria-hidden="true"
-    >
+    <div class="modal fade" id="stockModal" tabindex="-1" aria-labelledby="stockModalTitle" aria-hidden="true">
       <div class="modal-dialog modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
             <div>
               <h2 class="modal-title fs-5" id="stockModalTitle">Stock In</h2>
-              <p class="form-intro mb-0">
-                Record the quantity and reason. This action adds an entry to
-                stock history.
-              </p>
+              <p class="form-intro mb-0">Record the quantity and reason. This adds an entry to stock history.</p>
             </div>
-            <button
-              class="btn-close"
-              type="button"
-              data-bs-dismiss="modal"
-              aria-label="Close"
-            ></button>
+            <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <form id="stockForm">
             <div class="modal-body">
-              <div
-                class="alert alert-danger d-none"
-                id="stockFormError"
-                role="alert"
-              ></div>
+              <div class="alert alert-danger d-none" id="stockFormError" role="alert"></div>
               <p class="fw-semibold mb-1" id="stockPartName"></p>
               <p class="text-muted small" id="stockAvailable"></p>
               <div class="form-grid">
                 <div class="form-section">STOCK MOVEMENT</div>
-                <div class="">
-                  <label class="form-label" for="stockQuantity"
-                    >Quantity *</label
-                  ><input
-                    class="form-control"
-                    id="stockQuantity"
-                    type="number"
-                    min="1"
-                    max="2147483647"
-                    step="1"
-                    required
-                  />
+                <div>
+                  <label class="form-label" for="stockQuantity">Quantity *</label>
+                  <input class="form-control" id="stockQuantity" type="number" min="1" max="2147483647" step="1" required />
                 </div>
                 <div class="field-wide">
-                  <label class="form-label" for="stockReason">Reason *</label
-                  ><textarea
-                    class="form-control"
-                    id="stockReason"
-                    rows="3"
-                    maxlength="255"
-                    required
-                    placeholder="e.g. Received delivery, used for a repair, or returned unused"
-                  ></textarea>
+                  <label class="form-label" for="stockReason">Reason *</label>
+                  <textarea class="form-control" id="stockReason" rows="3" maxlength="255" required placeholder="e.g. Received delivery, used for a repair, or returned unused"></textarea>
                 </div>
               </div>
             </div>
             <div class="modal-footer">
-              <button
-                class="btn btn-secondary"
-                type="button"
-                data-bs-dismiss="modal"
-              >
-                Cancel</button
-              ><button class="btn btn-primary" id="saveStockBtn" type="submit">
-                Record Stock In
-              </button>
+              <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Cancel</button>
+              <button class="btn btn-primary" id="saveStockBtn" type="submit">Record Stock In</button>
             </div>
           </form>
         </div>
       </div>
     </div>
 
-    <div
-      class="modal fade"
-      id="historyModal"
-      tabindex="-1"
-      aria-labelledby="historyModalTitle"
-      aria-hidden="true"
-    >
+    <div class="modal fade" id="historyModal" tabindex="-1" aria-labelledby="historyModalTitle" aria-hidden="true">
       <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
             <div>
-              <h2 class="modal-title fs-5" id="historyModalTitle">
-                Stock History
-              </h2>
-              <p class="form-intro mb-0">
-                Review received and issued stock, balances and the person who
-                recorded each movement.
-              </p>
+              <h2 class="modal-title fs-5" id="historyModalTitle">Stock History</h2>
+              <p class="form-intro mb-0">Review received and issued stock, balances and who recorded each movement.</p>
             </div>
-            <button
-              class="btn-close"
-              type="button"
-              data-bs-dismiss="modal"
-              aria-label="Close"
-            ></button>
+            <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
-            <div
-              class="alert alert-danger d-none"
-              id="historyError"
-              role="alert"
-            ></div>
+            <div class="alert alert-danger d-none" id="historyError" role="alert"></div>
             <p class="fw-semibold" id="historyPartName"></p>
             <div class="table-flat">
-              <div
-                class="table-responsive"
-                tabindex="0"
-                role="region"
-                aria-label="Stock movement history"
-              >
+              <div class="table-responsive" tabindex="0" role="region" aria-label="Stock movement history">
                 <table class="table table-sm align-middle mb-0 history-table">
                   <thead>
                     <tr>
@@ -385,44 +245,30 @@
               </div>
             </div>
             <div class="record-count">
-              <span class="" id="historyPageInfo" aria-live="polite"></span>
+              <span id="historyPageInfo" aria-live="polite"></span>
               <div class="d-flex gap-2">
-                <button
-                  class="btn btn-sm btn-outline-secondary"
-                  id="historyPreviousBtn"
-                  type="button"
-                  disabled
-                >
-                  Previous</button
-                ><button
-                  class="btn btn-sm btn-outline-secondary"
-                  id="historyNextBtn"
-                  type="button"
-                  disabled
-                >
-                  Next
-                </button>
+                <button class="btn btn-sm btn-outline-secondary" id="historyPreviousBtn" type="button" disabled>Previous</button>
+                <button class="btn btn-sm btn-outline-secondary" id="historyNextBtn" type="button" disabled>Next</button>
               </div>
             </div>
           </div>
           <div class="modal-footer">
-            <button
-              class="btn btn-secondary"
-              type="button"
-              data-bs-dismiss="modal"
-            >
-              Close
-            </button>
+            <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Close</button>
           </div>
         </div>
       </div>
     </div>
+
     <script src="vendor/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-    <script src="js/supabase-config.js"></script>
-    <script src="js/supabase-client.js"></script>
-    <script src="js/supabase-api.js"></script>
-    <script src="js/shell.js?v=tracking2"></script>
-    <script src="js/parts.js?v=tracking2"></script>
+    <script src="vendor/supabase.min.js?v=v2"></script>
+    <script src="js/supabase-config.js?v=v2"></script>
+    <script src="js/supabase-client.js?v=v2"></script>
+    <script src="js/supabase-api.js?v=v2"></script>
+    <script src="js/shell.js?v=v2"></script>
+    <script src="vendor/qrcodegen.js?v=v2"></script>
+    <script src="vendor/jsQR.min.js?v=v2"></script>
+    <script src="js/unit_codes.js?v=v2"></script>
+    <script src="js/table_tools.js?v=v2"></script>
+    <script src="js/parts.js?v=v2"></script>
   </body>
 </html>

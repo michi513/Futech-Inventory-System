@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Login — FuTECH Inventory</title>
     <link href="vendor/bootstrap.min.css" rel="stylesheet" />
-
-    <link rel="stylesheet" href="css/theme.css?v=qr3" />
+    <link rel="stylesheet" href="css/theme.css?v=v2" />
     <style>
       body {
         background: #f5f7fb;
@@ -18,50 +17,47 @@
       }
       .login-card {
         width: 100%;
-        max-width: 380px;
+        max-width: 400px;
       }
       .login-card .card {
-        border: none;
+        border: 1px solid #e2e8f0;
         border-radius: 14px;
         box-shadow: 0 10px 40px rgba(16, 45, 78, 0.07);
-        border: 1px solid #e2e8f0;
       }
       .brand-title {
         font-weight: 600;
         color: #1f2937;
       }
       .brand-subtitle {
-        color: #6b7280;
+        color: #526071;
         font-size: 0.9rem;
       }
       .login-logo {
         width: 44px;
         height: 44px;
         border-radius: 10px;
-        background: #0b5695;
+        background: #105b99;
         display: flex;
         align-items: center;
         justify-content: center;
         color: white;
         font-size: 22px;
+        font-weight: 700;
         margin: 0 auto 12px;
       }
     </style>
   </head>
   <body>
-    <div class="login-card">
+    <main class="login-card">
       <div class="card p-4">
         <div class="text-center mb-4">
           <div class="login-logo">F</div>
-          <h4 class="brand-title mb-0">FuTECH Inventory</h4>
-          <div class="brand-subtitle">Sign in to continue</div>
+          <h1 class="brand-title h4 mb-0">FuTECH Inventory</h1>
+          <div class="brand-subtitle" id="loginSubtitle">Sign in to continue</div>
         </div>
 
-        <div
-          id="errorAlert"
-          class="alert alert-danger d-none"
-          role="alert"
-        ></div>
+        <div id="errorAlert" class="alert alert-danger d-none" role="alert"></div>
+        <div id="successAlert" class="alert alert-success d-none" role="status"></div>
 
         <form id="loginForm">
           <div class="mb-3">
@@ -75,7 +71,16 @@
             />
           </div>
           <div class="mb-3">
-            <label for="password" class="form-label">Password</label>
+            <div class="d-flex justify-content-between align-items-center">
+              <label for="password" class="form-label mb-1">Password</label>
+              <button
+                type="button"
+                class="btn btn-link btn-sm p-0 text-decoration-none"
+                id="showForgotBtn"
+              >
+                Forgot password?
+              </button>
+            </div>
             <input
               type="password"
               class="form-control"
@@ -92,66 +97,86 @@
             Log In
           </button>
         </form>
+
+        <form id="forgotForm" class="d-none">
+          <div class="mb-3">
+            <label for="forgotEmail" class="form-label">Account Email</label>
+            <input
+              type="email"
+              class="form-control"
+              id="forgotEmail"
+              required
+              autocomplete="email"
+            />
+            <div class="form-text">
+              We’ll email a password reset link if your account is active.
+            </div>
+          </div>
+          <button
+            type="submit"
+            class="btn-brand w-100 justify-content-center mb-2"
+            id="forgotBtn"
+          >
+            Send Reset Link
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline-secondary w-100"
+            id="backToLoginBtn"
+          >
+            Back to Login
+          </button>
+        </form>
+
+        <form id="resetForm" class="d-none">
+          <div class="mb-3">
+            <label for="newPassword" class="form-label">New Password</label>
+            <input
+              type="password"
+              class="form-control"
+              id="newPassword"
+              minlength="8"
+              required
+              autocomplete="new-password"
+            />
+            <div class="form-text">Minimum 8 characters.</div>
+          </div>
+          <div class="mb-3">
+            <label for="confirmPassword" class="form-label">Confirm New Password</label>
+            <input
+              type="password"
+              class="form-control"
+              id="confirmPassword"
+              minlength="8"
+              required
+              autocomplete="new-password"
+            />
+          </div>
+          <button
+            type="submit"
+            class="btn-brand w-100 justify-content-center mb-2"
+            id="resetBtn"
+          >
+            Save New Password
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline-secondary w-100"
+            id="cancelResetBtn"
+          >
+            Back to Login
+          </button>
+        </form>
       </div>
       <div class="text-center mt-3 text-muted" style="font-size: 0.8rem">
         &copy; <span id="year"></span> FuTECH Inventory
       </div>
-    </div>
+    </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-    <script src="js/supabase-config.js"></script>
-    <script src="js/supabase-client.js"></script>
-    <script src="js/supabase-api.js"></script>
-    <script>
-      document.getElementById("year").textContent = new Date().getFullYear();
-
-      const form = document.getElementById("loginForm");
-      const errorAlert = document.getElementById("errorAlert");
-      const loginBtn = document.getElementById("loginBtn");
-
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-
-        errorAlert.classList.add("d-none");
-        loginBtn.disabled = true;
-        loginBtn.textContent = "Logging in...";
-
-        const email = document.getElementById("email").value.trim();
-        const password = document.getElementById("password").value;
-
-        try {
-          const response = await fetch("../api/auth.php?action=login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, password }),
-          });
-
-          const data = await response.json();
-
-          if (data.success) {
-            const rawNext = new URLSearchParams(window.location.search).get(
-              "next",
-            );
-            const safeNext =
-              rawNext &&
-              /^[a-z0-9_]+\.html(\?[^#]*)?$/i.test(rawNext) &&
-              !/^login\.html(\?|$)/i.test(rawNext)
-                ? rawNext
-                : "index.html";
-            window.location.href = safeNext;
-          } else {
-            errorAlert.textContent =
-              data.error || "Login failed. Please try again.";
-            errorAlert.classList.remove("d-none");
-          }
-        } catch (err) {
-          errorAlert.textContent = "Something went wrong. Please try again.";
-          errorAlert.classList.remove("d-none");
-        } finally {
-          loginBtn.disabled = false;
-          loginBtn.textContent = "Log In";
-        }
-      });
-    </script>
+    <script src="vendor/supabase.min.js?v=v2"></script>
+    <script src="js/supabase-config.js?v=v2"></script>
+    <script src="js/supabase-client.js?v=v2"></script>
+    <script src="js/supabase-api.js?v=v2"></script>
+    <script src="js/login.js?v=v2"></script>
   </body>
 </html>

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Repairs — FuTECH Inventory</title>
     <link rel="stylesheet" href="vendor/bootstrap.min.css" />
-    <link rel="stylesheet" href="css/theme.css?v=qr3" />
+    <link rel="stylesheet" href="css/theme.css?v=v2" />
   </head>
   <body data-page="repairs">
     <a href="#pageContent" class="skip-link">Skip to content</a>
@@ -16,10 +16,10 @@
           <p class="breadcrumb">Workspace / Repairs</p>
           <h1 class="page-title">Repairs</h1>
           <p class="page-description">
-            Track work at your warehouse or at the customer’s site.
+            Track quotations, parts waiting, technician assignments, spare parts used and alerts.
           </p>
         </div>
-        <div class="d-flex align-items-center gap-3">
+        <div class="d-flex align-items-center flex-wrap gap-2">
           <button type="button" class="btn-brand d-none" id="primaryAction">
             Log Repair
           </button>
@@ -30,27 +30,17 @@
               <p class="user-role" id="topbarUserRole"></p>
             </div>
           </div>
-          <button class="btn btn-outline-secondary" id="logoutBtn">
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="logoutBtn">
             Log Out
           </button>
         </div>
       </header>
-      <div
-        id="appFeedback"
-        class="d-none"
-        role="status"
-        aria-live="polite"
-      ></div>
+      <div id="appFeedback" class="d-none" role="status" aria-live="polite"></div>
       <div id="pageBody">
         <div class="empty-state">Loading your inventory…</div>
       </div>
     </main>
-    <div
-      class="modal fade"
-      id="workModal"
-      tabindex="-1"
-      aria-labelledby="workTitle"
-    >
+    <div class="modal fade" id="workModal" tabindex="-1" aria-labelledby="workTitle">
       <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
@@ -58,43 +48,22 @@
               <h2 class="modal-title fs-5" id="workTitle"></h2>
               <p class="form-intro mb-0" id="workIntro"></p>
             </div>
-            <button
-              class="btn-close"
-              type="button"
-              data-bs-dismiss="modal"
-              aria-label="Close"
-            ></button>
+            <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <form id="workForm">
             <div class="modal-body">
-              <div
-                class="alert alert-danger d-none"
-                id="workError"
-                role="alert"
-              ></div>
+              <div class="alert alert-danger d-none" id="workError" role="alert"></div>
               <div class="form-grid" id="workFields"></div>
             </div>
             <div class="modal-footer">
-              <button
-                type="button"
-                class="btn btn-secondary"
-                data-bs-dismiss="modal"
-              >
-                Cancel</button
-              ><button class="btn btn-primary" id="saveWorkBtn" type="submit">
-                Save
-              </button>
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+              <button class="btn btn-primary" id="saveWorkBtn" type="submit">Save</button>
             </div>
           </form>
         </div>
       </div>
     </div>
-    <div
-      class="modal fade"
-      id="detailModal"
-      tabindex="-1"
-      aria-labelledby="detailTitle"
-    >
+    <div class="modal fade" id="detailModal" tabindex="-1" aria-labelledby="detailTitle">
       <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
@@ -102,34 +71,26 @@
               <p class="eyebrow mb-1">SCREEN RECORD</p>
               <h2 class="modal-title fs-5" id="detailTitle"></h2>
             </div>
-            <button
-              class="btn-close"
-              type="button"
-              data-bs-dismiss="modal"
-              aria-label="Close"
-            ></button>
+            <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body" id="detailBody"></div>
           <div class="modal-footer">
-            <button
-              type="button"
-              class="btn btn-secondary"
-              data-bs-dismiss="modal"
-            >
-              Close
-            </button>
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
           </div>
         </div>
       </div>
     </div>
     <script src="vendor/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-    <script src="js/supabase-config.js"></script>
-    <script src="js/supabase-client.js"></script>
-    <script src="js/supabase-api.js"></script>
-    <script src="js/shell.js?v=qr3"></script>
-    <script src="vendor/qrcodegen.js?v=qr3"></script>
-    <script src="js/unit_codes.js?v=qr3"></script>
-    <script src="js/inventory.js?v=qr3"></script>
+    <script src="vendor/supabase.min.js?v=v2"></script>
+    <script src="js/supabase-config.js?v=v2"></script>
+    <script src="js/supabase-client.js?v=v2"></script>
+    <script src="js/supabase-api.js?v=v2"></script>
+    <script src="js/shell.js?v=v2"></script>
+    <script src="vendor/qrcodegen.js?v=v2"></script>
+    <script src="vendor/jsQR.min.js?v=v2"></script>
+    <script src="js/unit_codes.js?v=v2"></script>
+    <script src="js/table_tools.js?v=v2"></script>
+    <script src="js/attachments.js?v=v2"></script>
+    <script src="js/inventory.js?v=v2"></script>
   </body>
 </html>

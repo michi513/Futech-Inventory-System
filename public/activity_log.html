@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Activity Log — Futech Inventory System</title>
     <link href="vendor/bootstrap.min.css" rel="stylesheet" />
-
-    <link rel="stylesheet" href="css/theme.css?v=tracking3" />
+    <link rel="stylesheet" href="css/theme.css?v=v2" />
   </head>
   <body>
     <div id="appShell"></div>
@@ -14,13 +13,13 @@
     <main class="main-content" id="pageContent">
       <div class="topbar">
         <div>
-          <p class="breadcrumb">Workspace / Activity Log</p>
+          <p class="breadcrumb">Admin / Activity Log</p>
           <h1 class="page-title">Activity Log</h1>
           <p class="page-description">
             Review who changed records, what changed and when it happened.
           </p>
         </div>
-        <div class="d-flex align-items-center gap-3">
+        <div class="d-flex align-items-center flex-wrap gap-2">
           <div class="user-chip">
             <div class="user-avatar" id="topbarUserAvatar"></div>
             <div>
@@ -28,28 +27,24 @@
               <p class="user-role" id="topbarUserRole"></p>
             </div>
           </div>
-          <button class="btn btn-sm btn-outline-secondary" id="logoutBtn">
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="logoutBtn">
             Log Out
           </button>
         </div>
       </div>
 
-      <div
-        id="appFeedback"
-        class="d-none"
-        role="status"
-        aria-live="polite"
-      ></div>
+      <div id="appFeedback" class="d-none" role="status" aria-live="polite"></div>
+
       <!-- Filters -->
       <div class="card-flat filter-bar activity-filters">
         <div>
-          <label class="" for="filterUser">User</label>
+          <label for="filterUser">User</label>
           <select class="form-select" id="filterUser">
             <option value="">All Users</option>
           </select>
         </div>
         <div>
-          <label class="" for="filterActionType">Action Type</label>
+          <label for="filterActionType">Action Type</label>
           <select class="form-select" id="filterActionType">
             <option value="">All Actions</option>
             <option value="create">Create</option>
@@ -61,27 +56,22 @@
           </select>
         </div>
         <div>
-          <label class="" for="filterDateFrom">From</label>
+          <label for="filterDateFrom">From</label>
           <input type="date" class="form-control" id="filterDateFrom" />
         </div>
         <div>
-          <label class="" for="filterDateTo">To</label>
+          <label for="filterDateTo">To</label>
           <input type="date" class="form-control" id="filterDateTo" />
         </div>
-        <div class="filter-action">
-          <button class="btn-brand" id="applyFiltersBtn" type="button">
-            Apply Filters
-          </button>
+        <div class="filter-action d-flex gap-2">
+          <button class="btn-brand" id="applyFiltersBtn" type="button">Apply Filters</button>
+          <button class="btn btn-outline-secondary btn-sm" id="exportLogsCsvBtn" type="button">Export CSV</button>
         </div>
       </div>
+
       <!-- Table -->
       <div class="table-flat">
-        <div
-          class="table-responsive"
-          tabindex="0"
-          role="region"
-          aria-label="Activity records"
-        >
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Activity records">
           <table class="table align-middle mb-0">
             <thead>
               <tr>
@@ -94,41 +84,32 @@
             </thead>
             <tbody id="logsTableBody">
               <tr>
-                <td colspan="5" class="text-center text-muted py-4">
-                  Loading...
-                </td>
+                <td colspan="5" class="text-center text-muted py-4">Loading...</td>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
+
       <div class="record-count">
-        <span class="" id="resultsSummary"></span>
+        <span id="resultsSummary"></span>
         <div>
-          <button
-            class="btn btn-sm btn-outline-secondary"
-            id="prevPageBtn"
-            type="button"
-          >
-            Previous
-          </button>
-          <button
-            class="btn btn-sm btn-outline-secondary"
-            id="nextPageBtn"
-            type="button"
-          >
-            Next
-          </button>
+          <button class="btn btn-sm btn-outline-secondary" id="prevPageBtn" type="button">Previous</button>
+          <button class="btn btn-sm btn-outline-secondary" id="nextPageBtn" type="button">Next</button>
         </div>
       </div>
     </main>
 
     <script src="vendor/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-    <script src="js/supabase-config.js"></script>
-    <script src="js/supabase-client.js"></script>
-    <script src="js/supabase-api.js"></script>
-    <script src="js/shell.js?v=tracking2"></script>
-    <script src="js/activity_log.js?v=tracking3"></script>
+    <script src="vendor/supabase.min.js?v=v2"></script>
+    <script src="js/supabase-config.js?v=v2"></script>
+    <script src="js/supabase-client.js?v=v2"></script>
+    <script src="js/supabase-api.js?v=v2"></script>
+    <script src="js/shell.js?v=v2"></script>
+    <script src="vendor/qrcodegen.js?v=v2"></script>
+    <script src="vendor/jsQR.min.js?v=v2"></script>
+    <script src="js/unit_codes.js?v=v2"></script>
+    <script src="js/table_tools.js?v=v2"></script>
+    <script src="js/activity_log.js?v=v2"></script>
   </body>
 </html>

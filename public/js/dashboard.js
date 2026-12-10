@@ -1,263 +1,336 @@
-// ============================================================
-// DASHBOARD LOGIC (Models table + stats)
-// Units and Repairs now live on their own standalone pages.
-// ============================================================
+"use strict";
 
 let currentUser = null;
-let modelModal;
+let allModels = [];
+let filteredModels = [];
+let osList = [];
+let categoryList = [];
+let modelModalInstance = null;
+const sortState = { key: "model_name", dir: "asc" };
+
+const notify = (msg, danger = false) => {
+  if (window.Futech?.notify) window.Futech.notify(msg, danger);
+};
 
 document.addEventListener("DOMContentLoaded", async () => {
-  modelModal = new bootstrap.Modal(document.getElementById("modelModal"));
-
-  const loggedIn = await checkAuth();
-  if (!loggedIn) {
-    const next =
-      (window.location.pathname.split("/").pop() || "screen_types.html") +
-      window.location.search;
-    window.location.href = `login.html?next=${encodeURIComponent(next)}`;
-    return;
-  }
-
-  mountShell("screen_types", currentUser);
-
-  // Viewers get read-only access — hide the Add button entirely
-  if (currentUser.role === "viewer") {
-    document.getElementById("addModelBtn").classList.add("d-none");
-  }
-
-  await loadLookups();
-  await loadModels();
+  modelModalInstance = new bootstrap.Modal(document.getElementById("modelModal"));
+  await checkAuth();
 
   document.getElementById("logoutBtn").addEventListener("click", logout);
-  document
-    .getElementById("addModelBtn")
-    .addEventListener("click", openAddModal);
-  document.getElementById("saveModelBtn").addEventListener("click", saveModel);
-  document.getElementById("searchInput").addEventListener(
-    "input",
-    debounce(() => loadModels(), 350),
-  );
+
+  const qs = new URLSearchParams(location.search);
+  const lowBox = document.getElementById("lowStockOnly");
+  if (lowBox && qs.get("low_stock") === "1") {
+    lowBox.checked = true;
+  }
+
+  document.getElementById("addModelBtn").addEventListener("click", () => {
+    resetModelForm();
+    document.getElementById("modelModalTitle").textContent = "Add Screen Type";
+    modelModalInstance.show();
+  });
+
+  document.getElementById("modelForm").addEventListener("submit", handleSaveModel);
+  document.getElementById("searchInput").addEventListener("input", debounce(loadModels, 280));
+  if (lowBox) {
+    lowBox.addEventListener("change", loadModels);
+  }
+  document.getElementById("exportModelsCsvBtn").addEventListener("click", () => {
+    window.TableTools.exportCsv(
+      `screen-types-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        { label: "Screen Type", key: "model_name" },
+        { label: "Prefix", value: (m) => m.resolved_prefix || m.serial_prefix || "" },
+        { label: "Screen Size", key: "screen_size" },
+        { label: "Category", key: "category_name" },
+        { label: "OS", key: "os_name" },
+        { label: "Displays", key: "screen_displays" },
+        { label: "Touch", key: "touch_capability" },
+        { label: "Orientation", key: "orientation" },
+        { label: "Environment", key: "indoor_outdoor" },
+        { label: "Default CPU", key: "default_processor" },
+        { label: "Default RAM", key: "default_ram" },
+        { label: "Default Storage", key: "default_storage_capacity" },
+        { label: "Default OS Ver", key: "default_os_version" },
+        { label: "Default Arch", key: "default_architecture" },
+        { label: "Total Units", key: "total_units" },
+        { label: "In Stock", key: "in_stock_count" },
+        { label: "On Demo", key: "on_demo_count" },
+        { label: "On Rental", key: "on_rental_count" },
+        { label: "Deployed", key: "deployed_count" },
+        { label: "Under Repair", key: "repair_count" },
+        { label: "Sold", key: "sold_count" },
+        { label: "Reorder Level", key: "reorder_level" },
+        { label: "Low Stock", value: (m) => (m.is_low_stock ? "Yes" : "No") },
+      ],
+      filteredModels,
+    );
+  });
+
+  document.getElementById("modelsTableBody").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-model-act]");
+    if (!btn) return;
+    const id = Number(btn.dataset.id);
+    if (btn.dataset.modelAct === "edit") editModel(id);
+    else if (btn.dataset.modelAct === "delete") deleteModel(id);
+  });
+
+  await Promise.all([loadLookups(), loadModels()]);
 });
 
-// ------------------------------------------------------------
-// AUTH
-// ------------------------------------------------------------
 async function checkAuth() {
   try {
     const res = await fetch("../api/auth.php?action=me");
-    const data = await res.json();
-    if (data.success) {
-      currentUser = data.user;
-      return true;
+    if (!res.ok) {
+      window.location.href = "login.html";
+      return;
     }
-    return false;
-  } catch (e) {
-    return false;
+    const data = await res.json();
+    if (!data.success) {
+      window.location.href = "login.html";
+      return;
+    }
+    currentUser = data.user;
+    if (typeof mountShell === "function") mountShell("screen_types", currentUser);
+
+    if (!["admin", "staff"].includes(currentUser.role)) {
+      document.getElementById("addModelBtn").style.display = "none";
+    }
+  } catch (_) {
+    window.location.href = "login.html";
   }
 }
 
 async function logout() {
-  await fetch("../api/auth.php?action=logout", { method: "POST" });
+  await fetch("../api/auth.php?action=logout", { method: "POST" }).catch(() => {});
   window.location.href = "login.html";
 }
 
-// ------------------------------------------------------------
-// LOAD LOOKUPS (operating systems, categories) into dropdowns
-// ------------------------------------------------------------
 async function loadLookups() {
-  const osSelect = document.getElementById("osId");
-  const categorySelect = document.getElementById("categoryId");
+  try {
+    const [osRes, catRes] = await Promise.all([
+      fetch("../api/lookups.php?type=operating_systems").then((r) => r.json()),
+      fetch("../api/lookups.php?type=categories").then((r) => r.json()),
+    ]);
 
-  const [osRes, categoriesRes] = await Promise.all([
-    fetch("../api/lookups.php?type=operating_systems").then((r) => r.json()),
-    fetch("../api/lookups.php?type=categories").then((r) => r.json()),
-  ]);
-
-  if (osRes.success) {
-    osRes.items.forEach((o) => {
-      osSelect.innerHTML += `<option value="${o.id}">${escapeHtml(o.name)}</option>`;
-    });
-  }
-  if (categoriesRes.success) {
-    categoriesRes.items.forEach((c) => {
-      categorySelect.innerHTML += `<option value="${c.id}">${escapeHtml(c.name)}</option>`;
-    });
+    if (osRes.success) {
+      osList = osRes.items || [];
+      document.getElementById("osSelect").innerHTML = osList
+        .map((i) => `<option value="${i.id}">${escapeHtml(i.name)}</option>`)
+        .join("");
+    }
+    if (catRes.success) {
+      categoryList = catRes.items || [];
+      document.getElementById("categorySelect").innerHTML = categoryList
+        .map((i) => `<option value="${i.id}">${escapeHtml(i.name)}</option>`)
+        .join("");
+    }
+  } catch (err) {
+    notify(err.message || "Failed to load categories and OS options.", true);
   }
 }
 
-// ------------------------------------------------------------
-// LOAD MODELS + STATS
-// ------------------------------------------------------------
 async function loadModels() {
   const search = document.getElementById("searchInput").value.trim();
-  const url =
-    "../api/models.php" +
-    (search ? `?search=${encodeURIComponent(search)}` : "");
+  const lowOnly = document.getElementById("lowStockOnly")?.checked;
+  const q = new URLSearchParams();
+  if (search) q.set("search", search);
+  if (lowOnly) q.set("low_stock", "1");
 
-  const res = await fetch(url);
+  const res = await fetch(`../api/models.php?${q.toString()}`);
   const data = await res.json();
-
   if (!data.success) {
-    alert("Failed to load inventory: " + data.error);
+    notify(data.error || "Unable to load screen types.", true);
     return;
   }
-
-  renderStats(data.stats);
-  renderModelsTable(data.models);
+  allModels = data.models || [];
+  renderModels();
 }
 
-function renderStats(stats) {}
-
-function renderModelsTable(models) {
+function renderModels() {
   const tbody = document.getElementById("modelsTableBody");
+  const canEdit = currentUser && ["admin", "staff"].includes(currentUser.role);
+  const canDelete = currentUser && currentUser.role === "admin";
 
-  if (models.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="13" class="text-center text-muted py-4">No screen types yet. Click "Add Screen Type" to create your first one.</td></tr>`;
-    return;
+  filteredModels = [...allModels];
+  if (sortState.key && window.TableTools?.compareValues) {
+    filteredModels.sort((a, b) =>
+      window.TableTools.compareValues(a[sortState.key], b[sortState.key], sortState.dir),
+    );
   }
 
-  const touchLabels = { touch: "Touch", non_touch: "Non-touch" };
-  const orientationLabels = {
-    landscape: "Landscape",
-    portrait: "Portrait",
-    both: "Both",
-  };
-  const ioLabels = { indoor: "Indoor", outdoor: "Outdoor", both: "Both" };
+  if (filteredModels.length === 0) {
+    tbody.innerHTML =
+      '<tr><td colspan="9" class="text-center py-4 text-muted">No screen types match these filters.</td></tr>';
+  } else {
+    tbody.innerHTML = filteredModels
+      .map((m) => {
+        const displayLabel = m.screen_displays === "dual" ? "Dual" : "Single";
+        const touchLabel = m.touch_capability === "touch" ? "Touch" : "Non-touch";
+        const envLabel = m.indoor_outdoor === "outdoor" ? "Outdoor" : "Indoor";
+        const orientLabel =
+          m.orientation === "landscape"
+            ? "Landscape"
+            : m.orientation === "convertible"
+              ? "Convertible"
+              : "Portrait";
+        const prefixBadge = m.resolved_prefix
+          ? `<span class="badge bg-light text-secondary border ms-1">${escapeHtml(m.resolved_prefix)}</span>`
+          : "";
+        const defaultSpecsLine = [m.default_processor, m.default_ram, m.default_storage_capacity]
+          .filter(Boolean)
+          .join(" · ");
+        const activeCounts = `${Number(m.on_demo_count || 0)} Demo · ${Number(m.on_rental_count || 0)} Rental · ${Number(m.deployed_count || 0)} Dep`;
 
-  const canEdit = currentUser.role === "admin" || currentUser.role === "staff";
-  const canDelete = currentUser.role === "admin";
+        return `
+      <tr>
+        <td>
+          <strong><a href="units.html?model_id=${m.id}" class="text-decoration-none text-dark">${escapeHtml(m.model_name)}</a></strong>${prefixBadge}
+          <div class="small text-muted">${escapeHtml(m.screen_size || "Size not set")}</div>
+          ${defaultSpecsLine ? `<div class="cell-secondary">${escapeHtml(defaultSpecsLine)}</div>` : ""}
+        </td>
+        <td>
+          <span class="badge bg-light text-dark border">${escapeHtml(m.category_name || "—")}</span>
+          <div class="small text-muted mt-1">${escapeHtml(m.os_name || "—")}</div>
+        </td>
+        <td class="small">
+          <div>${displayLabel} · ${touchLabel}</div>
+          <div class="text-muted">${orientLabel} · ${envLabel}</div>
+        </td>
+        <td><strong>${Number(m.total_units || 0)}</strong></td>
+        <td>
+          <span class="pill ${m.is_low_stock ? "pill-warn" : Number(m.in_stock_count) > 0 ? "pill-success" : "pill-neutral"}">${Number(m.in_stock_count || 0)}</span>
+          ${m.is_low_stock ? `<div class="cell-secondary text-danger fw-semibold">Low (&le; ${m.reorder_level})</div>` : Number(m.reorder_level) > 0 ? `<div class="cell-secondary">Min ${m.reorder_level}</div>` : ""}
+        </td>
+        <td class="small text-muted">${activeCounts}</td>
+        <td>${Number(m.repair_count || 0) > 0 ? `<span class="pill pill-repair">${m.repair_count}</span>` : "0"}</td>
+        <td>${Number(m.sold_count || 0)}</td>
+        <td class="text-end">
+          <div class="d-inline-flex gap-1">
+            ${canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-model-act="edit" data-id="${m.id}">Edit</button>` : ""}
+            ${canDelete ? `<button type="button" class="btn btn-sm btn-outline-danger" data-model-act="delete" data-id="${m.id}"${Number(m.total_units) > 0 ? ' disabled title="Has units"' : ""}>Delete</button>` : ""}
+          </div>
+        </td>
+      </tr>`;
+      })
+      .join("");
+  }
 
-  tbody.innerHTML = models
-    .map(
-      (m) => `
-        <tr>
-            <td>${escapeHtml(m.model_name)}</td>
-            <td><span class="pill pill-neutral">${escapeHtml(m.resolved_prefix || "—")}</span></td>
-            <td>${escapeHtml(m.os_name || "—")}</td>
-            <td>${escapeHtml(m.category_name || "—")}</td>
-            <td>${escapeHtml(m.screen_size || "—")}</td>
-            <td>${m.screen_displays === "dual" ? "Dual" : "Single"}</td>
-            <td>${touchLabels[m.touch_capability] || "—"}</td>
-            <td>${orientationLabels[m.orientation] || "—"}</td>
-            <td>${ioLabels[m.indoor_outdoor] || "—"}</td>
-            <td>${m.total_units}</td>
-            <td><span class="pill pill-success">${m.in_stock_count}</span></td>
-            <td>${m.deployed_count}</td>
-            <td class="text-end">
-                <a href="units.html?model_id=${m.id}" class="btn btn-sm btn-outline-primary">Units</a>
-                ${canEdit ? `<button class="btn btn-sm btn-outline-secondary" onclick="openEditModal(${m.id})">Edit</button>` : ""}
-                ${canDelete ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteModel(${m.id})">Delete</button>` : ""}
-            </td>
-        </tr>
-    `,
-    )
-    .join("");
+  if (window.TableTools?.bindSortHeaders) {
+    window.TableTools.bindSortHeaders(
+      document.getElementById("modelsTableHost"),
+      sortState,
+      renderModels,
+    );
+  }
 }
 
-// ------------------------------------------------------------
-// ADD / EDIT MODAL
-// ------------------------------------------------------------
-function openAddModal() {
-  document.getElementById("modelModalTitle").textContent = "Add Screen Type";
+function resetModelForm() {
   document.getElementById("modelForm").reset();
   document.getElementById("modelId").value = "";
-  document.getElementById("modalError").classList.add("d-none");
-  modelModal.show();
+  document.getElementById("modelFormError").classList.add("d-none");
 }
 
-async function openEditModal(id) {
-  const res = await fetch(`../api/models.php?id=${id}`);
-  const data = await res.json();
-
-  if (!data.success) {
-    alert("Failed to load screen type details.");
-    return;
-  }
-
-  const m = data.model;
-  document.getElementById("modelModalTitle").textContent = "Edit Screen Type";
-  document.getElementById("modalError").classList.add("d-none");
+function editModel(id) {
+  const m = allModels.find((x) => Number(x.id) === Number(id));
+  if (!m) return;
+  resetModelForm();
   document.getElementById("modelId").value = m.id;
   document.getElementById("modelName").value = m.model_name;
   document.getElementById("serialPrefix").value = m.serial_prefix || "";
-  document.getElementById("osId").value = m.os_id || "";
-  document.getElementById("categoryId").value = m.category_id || "";
   document.getElementById("screenSize").value = m.screen_size || "";
-  document.getElementById("screenDisplays").value =
-    m.screen_displays || "single";
-  document.getElementById("touchCapability").value =
-    m.touch_capability || "non_touch";
-  document.getElementById("orientation").value = m.orientation || "landscape";
-  document.getElementById("indoorOutdoor").value = m.indoor_outdoor || "indoor";
-  document.getElementById("reorderLevel").value = m.reorder_level || 0;
-  document.getElementById("notes").value = m.notes || "";
-
-  modelModal.show();
+  document.getElementById("categorySelect").value = m.category_id;
+  document.getElementById("osSelect").value = m.os_id;
+  document.getElementById("screenDisplays").value = m.screen_displays;
+  document.getElementById("touchCapability").value = m.touch_capability;
+  document.getElementById("orientation").value = m.orientation;
+  document.getElementById("indoorOutdoor").value = m.indoor_outdoor;
+  document.getElementById("defaultProcessor").value = m.default_processor || "";
+  document.getElementById("defaultRam").value = m.default_ram || "";
+  document.getElementById("defaultStorage").value = m.default_storage_capacity || "";
+  document.getElementById("defaultOsVersion").value = m.default_os_version || "";
+  document.getElementById("defaultArchitecture").value = m.default_architecture || "";
+  document.getElementById("reorderLevel").value = m.reorder_level;
+  document.getElementById("modelNotes").value = m.notes || "";
+  document.getElementById("modelModalTitle").textContent = "Edit Screen Type";
+  modelModalInstance.show();
 }
 
-async function saveModel() {
-  const id = document.getElementById("modelId").value;
-  const errorBox = document.getElementById("modalError");
-  errorBox.classList.add("d-none");
-  if (!document.getElementById("modelForm").reportValidity()) return;
+async function handleSaveModel(e) {
+  e.preventDefault();
+  const errEl = document.getElementById("modelFormError");
+  errEl.classList.add("d-none");
 
+  const id = document.getElementById("modelId").value;
   const payload = {
     model_name: document.getElementById("modelName").value.trim(),
-    serial_prefix:
-      document.getElementById("serialPrefix").value.trim().toUpperCase() ||
-      null,
-    os_id: document.getElementById("osId").value || null,
-    category_id: document.getElementById("categoryId").value || null,
+    serial_prefix: document.getElementById("serialPrefix").value.trim().toUpperCase(),
     screen_size: document.getElementById("screenSize").value.trim(),
+    category_id: document.getElementById("categorySelect").value,
+    os_id: document.getElementById("osSelect").value,
     screen_displays: document.getElementById("screenDisplays").value,
     touch_capability: document.getElementById("touchCapability").value,
     orientation: document.getElementById("orientation").value,
     indoor_outdoor: document.getElementById("indoorOutdoor").value,
-    reorder_level: parseInt(document.getElementById("reorderLevel").value) || 0,
-    notes: document.getElementById("notes").value.trim(),
+    default_processor: document.getElementById("defaultProcessor").value.trim(),
+    default_ram: document.getElementById("defaultRam").value.trim(),
+    default_storage_capacity: document.getElementById("defaultStorage").value.trim(),
+    default_os_version: document.getElementById("defaultOsVersion").value.trim(),
+    default_architecture: document.getElementById("defaultArchitecture").value.trim(),
+    reorder_level: document.getElementById("reorderLevel").value,
+    notes: document.getElementById("modelNotes").value.trim(),
   };
+  if (id) payload.id = Number(id);
 
-  if (!payload.model_name) {
-    errorBox.textContent = "Screen Type is required.";
-    errorBox.classList.remove("d-none");
-    return;
-  }
-
-  const isEdit = !!id;
-  if (isEdit) payload.id = id;
-
-  const res = await fetch("../api/models.php", {
-    method: isEdit ? "PUT" : "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
-
-  if (data.success) {
-    modelModal.hide();
+  try {
+    const res = await fetch("../api/models.php", {
+      method: id ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      errEl.textContent = data.error || "Failed to save screen type.";
+      errEl.classList.remove("d-none");
+      return;
+    }
+    modelModalInstance.hide();
     await loadModels();
-  } else {
-    errorBox.textContent = data.error || "Something went wrong.";
-    errorBox.classList.remove("d-none");
+    window.Futech?.refreshAlerts?.();
+    notify(id ? "Screen type updated." : "Screen type added.");
+  } catch (err) {
+    errEl.textContent = err.message || "Network error occurred.";
+    errEl.classList.remove("d-none");
   }
 }
 
 async function deleteModel(id) {
-  if (!confirm("Are you sure you want to delete this screen type?")) return;
+  const m = allModels.find((x) => Number(x.id) === Number(id));
+  const ok = window.Futech?.confirm
+    ? await window.Futech.confirm(
+        `Delete screen type "${m?.model_name || id}"?`,
+        "Delete Screen Type",
+        "Delete",
+        true,
+      )
+    : false;
+  if (!ok) return;
 
-  const res = await fetch(`../api/models.php?id=${id}`, { method: "DELETE" });
-  const data = await res.json();
-
-  if (data.success) {
+  try {
+    const res = await fetch(`../api/models.php?id=${id}`, { method: "DELETE" });
+    const data = await res.json();
+    if (!data.success) {
+      notify(data.error || "Cannot delete screen type.", true);
+      return;
+    }
     await loadModels();
-  } else {
-    alert(data.error || "Failed to delete.");
+    window.Futech?.refreshAlerts?.();
+    notify("Screen type deleted.");
+  } catch (err) {
+    notify(err.message || "Error deleting screen type.", true);
   }
 }
 
-// ------------------------------------------------------------
-// UTILITIES
-// ------------------------------------------------------------
 function escapeHtml(str) {
   if (str === null || str === undefined) return "";
   const div = document.createElement("div");
