@@ -2375,3 +2375,70 @@ body {
     grid-column: 1 / -1;
   }
 }
+
+/* ===================== v2.1 PROFILE, BANNER & CONTEXT POLISH ===================== */
+.user-chip-btn {
+  cursor: pointer;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  transition: background 0.15s, border-color 0.15s;
+}
+.user-chip-btn:hover,
+.user-chip-btn:focus-visible {
+  background: #f1f5f9;
+  border-color: #d5e0ec;
+  outline: none;
+}
+.user-chip-caret {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.profile-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: #f8fafd;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+.profile-hero-avatar {
+  width: 48px !important;
+  height: 48px !important;
+  font-size: 17px !important;
+}
+
+.unit-context-rental {
+  border-left-color: #105b99;
+  background: #f2f7fd;
+}
+.unit-context-rental .unit-context-eyebrow {
+  color: #105b99;
+}
+
+.metric-card.summary-warn {
+  border-color: #f2cf94;
+  background: #fffaf2;
+}
+.metric-card.summary-danger {
+  border-color: #f1b6b6;
+  background: #fff6f6;
+}
+
+.notif-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#appFeedback.alert-dismissible {
+  cursor: pointer;
+  padding-right: 42px;
+}
+#appFeedback.alert-dismissible .feedback-text {
+  display: inline;
+}

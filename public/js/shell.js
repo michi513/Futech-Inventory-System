@@ -1,9 +1,11 @@
 "use strict";
-// Shared shell navigation, notification bell, account password dialog, quick-scan, confirm dialog, and request guards.
+// Shared shell navigation, notification bell + dismissible alerts, My Profile modal, quick-scan, confirm dialog, and request guards.
 (function () {
   const baseFetch = window.fetch.bind(window);
   let writesInProgress = 0;
   let savedButtonStates = [];
+  let currentShellUser = null;
+  let lastAlertsData = null;
 
   function esc(value) {
     return String(value ?? "")
@@ -22,10 +24,28 @@
       box = document.createElement("div");
       box.id = "appFeedback";
       box.setAttribute("role", "status");
+      box.setAttribute("aria-live", "polite");
       host.prepend(box);
     }
-    box.className = "alert " + (danger ? "alert-danger" : "alert-success");
-    box.textContent = message;
+    if (!box.dataset.dismissBound) {
+      box.dataset.dismissBound = "1";
+      box.addEventListener("click", (e) => {
+        if (e.target.closest("button:not(.btn-close), a")) return;
+        box.className = "d-none";
+        box.innerHTML = "";
+      });
+    }
+    box.className = "alert alert-dismissible " + (danger ? "alert-danger" : "alert-success");
+    box.innerHTML = "";
+    const msgSpan = document.createElement("span");
+    msgSpan.className = "feedback-text";
+    msgSpan.textContent = message;
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "btn-close";
+    closeBtn.setAttribute("aria-label", "Dismiss notification");
+    box.appendChild(msgSpan);
+    box.appendChild(closeBtn);
   }
 
   function confirmDialog(
@@ -253,69 +273,159 @@
     return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key] || paths.screen}"/></svg>`;
   }
 
-  function ensureChangePasswordModal() {
-    let modalEl = document.getElementById("futechPasswordModal");
+  function initialsFromName(name) {
+    return String(name || "")
+      .split(" ")
+      .filter(Boolean)
+      .map((part) => part[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase();
+  }
+
+  function ensureProfileModal() {
+    let modalEl = document.getElementById("futechProfileModal");
     if (modalEl) return modalEl;
 
     modalEl = document.createElement("div");
-    modalEl.id = "futechPasswordModal";
+    modalEl.id = "futechProfileModal";
     modalEl.className = "modal fade";
     modalEl.tabIndex = -1;
+    modalEl.setAttribute("aria-labelledby", "futechProfileTitle");
     modalEl.innerHTML = `
-      <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
-            <h2 class="modal-title fs-5" id="futechPwTitle">Change Password</h2>
+            <div>
+              <p class="eyebrow mb-1">ACCOUNT</p>
+              <h2 class="modal-title fs-5" id="futechProfileTitle">My Profile</h2>
+            </div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
-          <form id="futechPwForm">
-            <div class="modal-body">
+          <div class="modal-body">
+            <div class="profile-hero mb-4">
+              <div class="user-avatar profile-hero-avatar" id="futechProfAvatar"></div>
+              <div class="min-w-0 flex-grow-1">
+                <div class="fw-bold fs-6 text-truncate" id="futechProfHeaderName"></div>
+                <div class="small text-muted text-truncate" id="futechProfHeaderEmail"></div>
+                <div class="d-flex align-items-center flex-wrap gap-2 mt-1">
+                  <span class="pill pill-info text-capitalize" id="futechProfRole"></span>
+                  <span class="small text-muted" id="futechProfJoined"></span>
+                </div>
+              </div>
+            </div>
+
+            <form id="futechProfileInfoForm" class="mb-4">
+              <div class="form-section mb-3">PROFILE DETAILS</div>
+              <div id="futechProfInfoMsg" class="alert py-2 px-3 small d-none" role="status"></div>
+              <div class="mb-3">
+                <label class="form-label" for="futechProfNameInput">Full Name *</label>
+                <input type="text" class="form-control" id="futechProfNameInput" maxlength="100" required>
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="futechProfEmailInput">Email Address</label>
+                <input type="email" class="form-control" id="futechProfEmailInput" disabled>
+              </div>
+              <div class="d-flex justify-content-end">
+                <button type="submit" class="btn btn-primary btn-sm" id="saveProfileInfoBtn">Save Profile</button>
+              </div>
+            </form>
+
+            <form id="futechPwForm">
+              <div class="form-section mb-3">CHANGE PASSWORD</div>
               <div id="futechPwNotice" class="alert alert-warning py-2 px-3 small d-none">
                 You are signing in with a temporary password. Please set your own password now.
               </div>
-              <div id="futechPwError" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
+              <div id="futechPwError" class="alert py-2 px-3 small d-none" role="alert"></div>
               <div class="mb-3">
                 <label class="form-label" for="futechNewPw">New Password</label>
                 <input type="password" class="form-control" id="futechNewPw" minlength="8" required autocomplete="new-password">
                 <div class="form-text">Minimum 8 characters.</div>
               </div>
-              <div>
+              <div class="mb-3">
                 <label class="form-label" for="futechConfirmPw">Confirm New Password</label>
                 <input type="password" class="form-control" id="futechConfirmPw" minlength="8" required autocomplete="new-password">
               </div>
-            </div>
-            <div class="modal-footer">
-              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-              <button type="submit" class="btn btn-primary" id="futechSavePwBtn">Update Password</button>
-            </div>
-          </form>
+              <div class="d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                <button type="submit" class="btn btn-primary btn-sm" id="saveProfilePwBtn">Update Password</button>
+              </div>
+            </form>
+          </div>
         </div>
       </div>`;
     document.body.appendChild(modalEl);
 
-    const form = modalEl.querySelector("#futechPwForm");
+    const infoForm = modalEl.querySelector("#futechProfileInfoForm");
+    const infoMsg = modalEl.querySelector("#futechProfInfoMsg");
+    const nameInput = modalEl.querySelector("#futechProfNameInput");
+    const saveInfoBtn = modalEl.querySelector("#saveProfileInfoBtn");
+
+    infoForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      infoMsg.className = "alert py-2 px-3 small d-none";
+      const nextName = nameInput.value.trim();
+      if (!nextName || nextName.length > 100) {
+        infoMsg.className = "alert alert-danger py-2 px-3 small";
+        infoMsg.textContent = "Full name must be between 1 and 100 characters.";
+        return;
+      }
+      saveInfoBtn.disabled = true;
+      saveInfoBtn.textContent = "Saving...";
+      try {
+        const res = await fetch("../api/auth.php?action=update_profile", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: nextName }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          throw new Error(data.error || "Unable to update profile.");
+        }
+        const savedName = data.user?.name || nextName;
+        if (currentShellUser) currentShellUser.name = savedName;
+        const init = initialsFromName(savedName);
+        const topName = document.getElementById("topbarUserName");
+        const topAvatar = document.getElementById("topbarUserAvatar");
+        if (topName) topName.textContent = savedName;
+        if (topAvatar) topAvatar.textContent = init;
+        modalEl.querySelector("#futechProfHeaderName").textContent = savedName;
+        modalEl.querySelector("#futechProfAvatar").textContent = init;
+        infoMsg.className = "alert alert-success py-2 px-3 small";
+        infoMsg.textContent = "Profile updated.";
+      } catch (err) {
+        infoMsg.className = "alert alert-danger py-2 px-3 small";
+        infoMsg.textContent = err.message;
+      } finally {
+        saveInfoBtn.disabled = false;
+        saveInfoBtn.textContent = "Save Profile";
+      }
+    });
+
+    const pwForm = modalEl.querySelector("#futechPwForm");
     const errBox = modalEl.querySelector("#futechPwError");
+    const noticeBox = modalEl.querySelector("#futechPwNotice");
     const newInput = modalEl.querySelector("#futechNewPw");
     const confirmInput = modalEl.querySelector("#futechConfirmPw");
-    const saveBtn = modalEl.querySelector("#futechSavePwBtn");
+    const savePwBtn = modalEl.querySelector("#saveProfilePwBtn");
 
-    form.addEventListener("submit", async (e) => {
+    pwForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      errBox.classList.add("d-none");
+      errBox.className = "alert py-2 px-3 small d-none";
       const pw = newInput.value;
       const cf = confirmInput.value;
       if (pw.length < 8) {
+        errBox.className = "alert alert-danger py-2 px-3 small";
         errBox.textContent = "Password must be at least 8 characters.";
-        errBox.classList.remove("d-none");
         return;
       }
       if (pw !== cf) {
+        errBox.className = "alert alert-danger py-2 px-3 small";
         errBox.textContent = "Passwords do not match.";
-        errBox.classList.remove("d-none");
         return;
       }
-      saveBtn.disabled = true;
-      saveBtn.textContent = "Saving...";
+      savePwBtn.disabled = true;
+      savePwBtn.textContent = "Saving...";
       try {
         const res = await fetch("../api/auth.php?action=change_password", {
           method: "POST",
@@ -326,30 +436,53 @@
         if (!data.success) {
           throw new Error(data.error || "Unable to update password.");
         }
-        window.bootstrap.Modal.getOrCreateInstance(modalEl).hide();
-        form.reset();
+        if (currentShellUser) currentShellUser.must_change_password = false;
+        noticeBox.classList.add("d-none");
+        pwForm.reset();
+        errBox.className = "alert alert-success py-2 px-3 small";
+        errBox.textContent = "Your password has been updated.";
         feedback("Your password has been updated.");
       } catch (err) {
+        errBox.className = "alert alert-danger py-2 px-3 small";
         errBox.textContent = err.message;
-        errBox.classList.remove("d-none");
       } finally {
-        saveBtn.disabled = false;
-        saveBtn.textContent = "Update Password";
+        savePwBtn.disabled = false;
+        savePwBtn.textContent = "Update Password";
       }
     });
 
     return modalEl;
   }
 
-  function openChangePassword(forced = false) {
-    if (!window.bootstrap?.Modal) return;
-    const modalEl = ensureChangePasswordModal();
-    const notice = modalEl.querySelector("#futechPwNotice");
-    const errBox = modalEl.querySelector("#futechPwError");
+  function openProfile(forcedPassword = false) {
+    if (!window.bootstrap?.Modal || !currentShellUser) return;
+    const modalEl = ensureProfileModal();
+    const u = currentShellUser;
+    const init = initialsFromName(u.name);
+    modalEl.querySelector("#futechProfAvatar").textContent = init;
+    modalEl.querySelector("#futechProfHeaderName").textContent = u.name || "";
+    modalEl.querySelector("#futechProfHeaderEmail").textContent = u.email || "";
+    modalEl.querySelector("#futechProfRole").textContent = u.role || "staff";
+    modalEl.querySelector("#futechProfJoined").textContent = u.created_at
+      ? `Member since ${String(u.created_at).slice(0, 10)}`
+      : "";
+    modalEl.querySelector("#futechProfNameInput").value = u.name || "";
+    modalEl.querySelector("#futechProfEmailInput").value = u.email || "";
+    modalEl.querySelector("#futechProfInfoMsg").className = "alert py-2 px-3 small d-none";
+
     modalEl.querySelector("#futechPwForm").reset();
-    errBox.classList.add("d-none");
-    notice.classList.toggle("d-none", !forced);
-    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    modalEl.querySelector("#futechPwError").className = "alert py-2 px-3 small d-none";
+    modalEl.querySelector("#futechPwNotice").classList.toggle("d-none", !forcedPassword);
+
+    const instance = window.bootstrap.Modal.getOrCreateInstance(modalEl);
+    if (forcedPassword) {
+      modalEl.addEventListener(
+        "shown.bs.modal",
+        () => modalEl.querySelector("#futechNewPw")?.focus(),
+        { once: true },
+      );
+    }
+    instance.show();
   }
 
   async function openQuickScan() {
@@ -379,6 +512,43 @@
     });
   }
 
+  function dismissalStorageKey() {
+    return `futech_dismissed_alerts_${currentShellUser?.id || "anon"}`;
+  }
+
+  function readLocalDismissals() {
+    try {
+      const raw = localStorage.getItem(dismissalStorageKey());
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function writeLocalDismissals(nextMap) {
+    try {
+      localStorage.setItem(dismissalStorageKey(), JSON.stringify(nextMap));
+    } catch (_) {}
+  }
+
+  function persistDismissals(entries) {
+    if (!entries || typeof entries !== "object" || !Object.keys(entries).length) {
+      return Promise.resolve();
+    }
+    const merged = { ...readLocalDismissals(), ...entries };
+    writeLocalDismissals(merged);
+    if (lastAlertsData) {
+      lastAlertsData.dismissed = { ...(lastAlertsData.dismissed || {}), ...entries };
+      renderAlertsState(lastAlertsData);
+    }
+    return baseFetch("../api/alerts.php?action=dismiss", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dismissals: entries }),
+    }).catch(() => {});
+  }
+
   function setSidebarBadge(key, count, kind = "warn") {
     const link = document.querySelector(`#appSidebar a.nav-item[data-nav-key="${key}"]`);
     if (!link) return;
@@ -397,103 +567,178 @@
     badge.textContent = n > 99 ? "99+" : String(n);
   }
 
+  function renderAlertsState(a) {
+    if (!a) return a;
+    const repairs = a.repairs || {};
+    const rentals = a.rentals || {};
+    const lowModels = Number(a.low_stock_models || 0);
+    const lowParts = Number(a.low_stock_parts || 0);
+    const sigs = a.signatures || {};
+    const dismissed = { ...(a.dismissed || {}), ...readLocalDismissals() };
+
+    const isActiveAlert = (key, count) => {
+      if (Number(count || 0) <= 0) return false;
+      const sig = sigs[key];
+      if (sig && dismissed[key] === sig) return false;
+      return true;
+    };
+
+    const activeRepairCount =
+      (isActiveAlert("waiting_quotation", repairs.waiting_quotation)
+        ? Number(repairs.waiting_quotation || 0)
+        : 0) +
+      (isActiveAlert("waiting_parts", repairs.waiting_parts)
+        ? Number(repairs.waiting_parts || 0)
+        : 0) +
+      (isActiveAlert("in_progress", repairs.in_progress)
+        ? Number(repairs.in_progress || 0)
+        : 0);
+
+    const activeOverdueRentals = isActiveAlert("overdue_rentals", rentals.overdue)
+      ? Number(rentals.overdue || 0)
+      : 0;
+    const activeDueSoonRentals = isActiveAlert("due_soon_rentals", rentals.due_soon)
+      ? Number(rentals.due_soon || 0)
+      : 0;
+    const activeLowModels = isActiveAlert("low_stock_models", lowModels) ? lowModels : 0;
+    const activeLowParts = isActiveAlert("low_stock_parts", lowParts) ? lowParts : 0;
+
+    setSidebarBadge(
+      "repairs",
+      activeRepairCount,
+      isActiveAlert("aging", repairs.aging_open) ? "danger" : "warn",
+    );
+    setSidebarBadge(
+      "rentals",
+      activeOverdueRentals > 0 ? activeOverdueRentals : activeDueSoonRentals,
+      activeOverdueRentals > 0 ? "danger" : "warn",
+    );
+    setSidebarBadge("screen_types", activeLowModels, "warn");
+    setSidebarBadge("parts", activeLowParts, "warn");
+
+    const items = [];
+    if (isActiveAlert("waiting_quotation", repairs.waiting_quotation)) {
+      items.push({
+        key: "waiting_quotation",
+        sig: sigs.waiting_quotation || String(repairs.waiting_quotation),
+        count: Number(repairs.waiting_quotation),
+        href: "repairs.html?status=waiting_quotation",
+        tone: "warn",
+        title: `${repairs.waiting_quotation} repair${repairs.waiting_quotation === 1 ? "" : "s"} waiting for quotation approval`,
+      });
+    }
+    if (isActiveAlert("waiting_parts", repairs.waiting_parts)) {
+      items.push({
+        key: "waiting_parts",
+        sig: sigs.waiting_parts || String(repairs.waiting_parts),
+        count: Number(repairs.waiting_parts),
+        href: "repairs.html?status=waiting_parts",
+        tone: "warn",
+        title: `${repairs.waiting_parts} repair${repairs.waiting_parts === 1 ? "" : "s"} waiting for parts`,
+      });
+    }
+    if (isActiveAlert("in_progress", repairs.in_progress)) {
+      items.push({
+        key: "in_progress",
+        sig: sigs.in_progress || String(repairs.in_progress),
+        count: Number(repairs.in_progress),
+        href: "repairs.html?status=in_progress",
+        tone: "info",
+        title: `${repairs.in_progress} repair${repairs.in_progress === 1 ? "" : "s"} in progress`,
+      });
+    }
+    if (isActiveAlert("aging", repairs.aging_open)) {
+      items.push({
+        key: "aging",
+        sig: sigs.aging || String(repairs.aging_open),
+        count: 0,
+        href: "repairs.html?alert=aging",
+        tone: "danger",
+        title: `${repairs.aging_open} open repair${repairs.aging_open === 1 ? "" : "s"} older than 7 days`,
+      });
+    }
+    if (isActiveAlert("needs_move", repairs.needs_move)) {
+      items.push({
+        key: "needs_move",
+        sig: sigs.needs_move || String(repairs.needs_move),
+        count: 0,
+        href: "repairs.html?alert=needs_move",
+        tone: "info",
+        title: `${repairs.needs_move} screen${repairs.needs_move === 1 ? "" : "s"} not yet moved to repair location`,
+      });
+    }
+    if (activeOverdueRentals > 0) {
+      items.push({
+        key: "overdue_rentals",
+        sig: sigs.overdue_rentals || String(activeOverdueRentals),
+        count: activeOverdueRentals,
+        href: "rentals.html?status=overdue",
+        tone: "danger",
+        title: `${activeOverdueRentals} overdue rental return${activeOverdueRentals === 1 ? "" : "s"}`,
+      });
+    } else if (activeDueSoonRentals > 0) {
+      items.push({
+        key: "due_soon_rentals",
+        sig: sigs.due_soon_rentals || String(activeDueSoonRentals),
+        count: activeDueSoonRentals,
+        href: "rentals.html?status=due_soon",
+        tone: "warn",
+        title: `${activeDueSoonRentals} rental${activeDueSoonRentals === 1 ? "" : "s"} due back within 3 days`,
+      });
+    }
+    if (activeLowModels > 0) {
+      items.push({
+        key: "low_stock_models",
+        sig: sigs.low_stock_models || String(activeLowModels),
+        count: activeLowModels,
+        href: "screen_types.html?low_stock=1",
+        tone: "warn",
+        title: `${activeLowModels} screen type${activeLowModels === 1 ? "" : "s"} at or below reorder level`,
+      });
+    }
+    if (activeLowParts > 0) {
+      items.push({
+        key: "low_stock_parts",
+        sig: sigs.low_stock_parts || String(activeLowParts),
+        count: activeLowParts,
+        href: "parts.html?low_stock=1",
+        tone: "warn",
+        title: `${activeLowParts} spare part${activeLowParts === 1 ? "" : "s"} at or below reorder level`,
+      });
+    }
+
+    const bellBadge = document.getElementById("notifBellCount");
+    const bellList = document.getElementById("notifBellList");
+    const clearBtn = document.getElementById("notifClearAllBtn");
+    const totalUnread = items.length;
+
+    if (bellBadge) {
+      bellBadge.textContent = totalUnread > 99 ? "99+" : String(totalUnread);
+      bellBadge.classList.toggle("d-none", totalUnread === 0);
+    }
+    if (clearBtn) {
+      clearBtn.classList.toggle("d-none", items.length === 0);
+    }
+    if (bellList) {
+      bellList.innerHTML = items.length
+        ? items
+            .map(
+              (item) =>
+                `<a class="dropdown-item notif-item notif-${item.tone}" href="${item.href}" data-alert-key="${esc(item.key)}" data-alert-sig="${esc(item.sig)}">${esc(item.title)}</a>`,
+            )
+            .join("")
+        : `<div class="dropdown-item-text small text-muted py-2">All clear — no unread alerts.</div>`;
+    }
+    return a;
+  }
+
   async function refreshAlerts() {
     try {
       const res = await fetch("../api/alerts.php");
       const data = await res.json();
       if (!data.success || !data.alerts) return null;
-      const a = data.alerts;
-      const repairs = a.repairs || {};
-      const rentals = a.rentals || {};
-      const lowModels = Number(a.low_stock_models || 0);
-      const lowParts = Number(a.low_stock_parts || 0);
-
-      setSidebarBadge("repairs", repairs.open_total, repairs.aging_open > 0 ? "danger" : "warn");
-      setSidebarBadge("rentals", rentals.overdue, "danger");
-      setSidebarBadge("screen_types", lowModels, "warn");
-      setSidebarBadge("parts", lowParts, "warn");
-
-      const items = [];
-      if (repairs.waiting_quotation > 0) {
-        items.push({
-          href: "repairs.html?status=waiting_quotation",
-          tone: "warn",
-          title: `${repairs.waiting_quotation} repair${repairs.waiting_quotation === 1 ? "" : "s"} waiting for quotation approval`,
-        });
-      }
-      if (repairs.waiting_parts > 0) {
-        items.push({
-          href: "repairs.html?status=waiting_parts",
-          tone: "warn",
-          title: `${repairs.waiting_parts} repair${repairs.waiting_parts === 1 ? "" : "s"} waiting for parts`,
-        });
-      }
-      if (repairs.aging_open > 0) {
-        items.push({
-          href: "repairs.html?alert=aging",
-          tone: "danger",
-          title: `${repairs.aging_open} open repair${repairs.aging_open === 1 ? "" : "s"} older than 7 days`,
-        });
-      }
-      if (repairs.needs_move > 0) {
-        items.push({
-          href: "repairs.html?alert=needs_move",
-          tone: "info",
-          title: `${repairs.needs_move} screen${repairs.needs_move === 1 ? "" : "s"} not yet moved to repair location`,
-        });
-      }
-      if (rentals.overdue > 0) {
-        items.push({
-          href: "rentals.html?status=overdue",
-          tone: "danger",
-          title: `${rentals.overdue} overdue rental return${rentals.overdue === 1 ? "" : "s"}`,
-        });
-      } else if (rentals.due_soon > 0) {
-        items.push({
-          href: "rentals.html?status=due_soon",
-          tone: "warn",
-          title: `${rentals.due_soon} rental${rentals.due_soon === 1 ? "" : "s"} due back within 3 days`,
-        });
-      }
-      if (lowModels > 0) {
-        items.push({
-          href: "screen_types.html?low_stock=1",
-          tone: "warn",
-          title: `${lowModels} screen type${lowModels === 1 ? "" : "s"} at or below reorder level`,
-        });
-      }
-      if (lowParts > 0) {
-        items.push({
-          href: "parts.html?low_stock=1",
-          tone: "warn",
-          title: `${lowParts} spare part${lowParts === 1 ? "" : "s"} at or below reorder level`,
-        });
-      }
-
-      const bellBadge = document.getElementById("notifBellCount");
-      const bellList = document.getElementById("notifBellList");
-      const totalCount =
-        Number(repairs.waiting_quotation || 0) +
-        Number(repairs.waiting_parts || 0) +
-        Number(rentals.overdue || 0) +
-        lowModels +
-        lowParts;
-
-      if (bellBadge) {
-        bellBadge.textContent = totalCount > 99 ? "99+" : String(totalCount);
-        bellBadge.classList.toggle("d-none", totalCount === 0);
-      }
-      if (bellList) {
-        bellList.innerHTML = items.length
-          ? items
-              .map(
-                (item) =>
-                  `<a class="dropdown-item notif-item notif-${item.tone}" href="${item.href}">${esc(item.title)}</a>`,
-              )
-              .join("")
-          : `<div class="dropdown-item-text small text-muted py-2">All clear — no pending alerts.</div>`;
-      }
-      return a;
+      lastAlertsData = data.alerts;
+      return renderAlertsState(lastAlertsData);
     } catch (_) {
       return null;
     }
@@ -517,7 +762,7 @@
       else actionHost.appendChild(scanBtn);
     }
 
-    // 2. Add Notification Bell dropdown
+    // 2. Add Notification Bell dropdown with Clear All and per-item dismissal
     if (!document.getElementById("notifBellWrap")) {
       const bellWrap = document.createElement("div");
       bellWrap.id = "notifBellWrap";
@@ -531,28 +776,68 @@
           <span class="notif-dot d-none" id="notifBellCount">0</span>
         </button>
         <div class="dropdown-menu dropdown-menu-end notif-dropdown" aria-labelledby="notifBellBtn">
-          <div class="dropdown-header fw-semibold">Workspace Alerts</div>
+          <div class="dropdown-header notif-header-row">
+            <span class="fw-semibold">Workspace Alerts</span>
+            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none d-none" id="notifClearAllBtn">Clear All</button>
+          </div>
           <div id="notifBellList">
             <div class="dropdown-item-text small text-muted py-2">Checking alerts...</div>
           </div>
         </div>`;
+
       const userChip = actionHost.querySelector(".user-chip");
       if (userChip) actionHost.insertBefore(bellWrap, userChip);
       else actionHost.appendChild(bellWrap);
+
+      bellWrap.addEventListener("click", async (e) => {
+        const clearBtn = e.target.closest("#notifClearAllBtn");
+        if (clearBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          const sigs = lastAlertsData?.signatures || {};
+          const payload = {};
+          Object.entries(sigs).forEach(([k, s]) => {
+            if (s) payload[k] = s;
+          });
+          await persistDismissals(payload);
+          return;
+        }
+        const itemLink = e.target.closest("a.notif-item[data-alert-key]");
+        if (itemLink) {
+          e.preventDefault();
+          const key = itemLink.dataset.alertKey;
+          const sig = itemLink.dataset.alertSig;
+          const href = itemLink.getAttribute("href");
+          await Promise.race([
+            persistDismissals({ [key]: sig }),
+            new Promise((resolve) => window.setTimeout(resolve, 250)),
+          ]);
+          if (href) window.location.href = href;
+        }
+      });
     }
 
-    // 3. Add Change Password button next to Log Out (or user chip trigger)
-    if (user && !document.getElementById("changePasswordBtn")) {
-      const pwBtn = document.createElement("button");
-      pwBtn.type = "button";
-      pwBtn.id = "changePasswordBtn";
-      pwBtn.className = "btn btn-outline-secondary btn-sm";
-      pwBtn.textContent = "Password";
-      pwBtn.title = "Change your account password";
-      pwBtn.addEventListener("click", () => openChangePassword(false));
-      const logoutBtn = document.getElementById("logoutBtn");
-      if (logoutBtn) actionHost.insertBefore(pwBtn, logoutBtn);
-      else actionHost.appendChild(pwBtn);
+    // 3. Make Topbar User Chip open My Profile modal (replacing standalone Password button)
+    const chip = document.querySelector(".topbar .user-chip");
+    if (chip && user && !chip.dataset.profileBound) {
+      chip.dataset.profileBound = "1";
+      chip.classList.add("user-chip-btn");
+      chip.setAttribute("role", "button");
+      chip.setAttribute("tabindex", "0");
+      chip.setAttribute("title", "Open My Profile & Password");
+      chip.setAttribute("aria-label", "Open My Profile");
+      const caret = document.createElement("span");
+      caret.className = "user-chip-caret";
+      caret.setAttribute("aria-hidden", "true");
+      caret.textContent = "▾";
+      chip.appendChild(caret);
+      chip.addEventListener("click", () => openProfile(false));
+      chip.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openProfile(false);
+        }
+      });
     }
   }
 
@@ -560,20 +845,15 @@
     notify: feedback,
     confirm: confirmDialog,
     refreshAlerts,
-    openChangePassword,
+    openProfile,
+    openChangePassword: (forced = false) => openProfile(Boolean(forced)),
+    navIcon,
   };
 
   function mountShell(activeKey, user) {
+    currentShellUser = user;
     const isAdmin = user && user.role === "admin";
-    const initials = user
-      ? user.name
-          .split(" ")
-          .filter(Boolean)
-          .map((name) => name[0])
-          .slice(0, 2)
-          .join("")
-          .toUpperCase()
-      : "";
+    const initials = initialsFromName(user?.name);
     let markup = `<aside class="sidebar" id="appSidebar" aria-label="Main navigation">
       <div class="sidebar-brand"><div class="logo-box">F</div>
       <span class="brand-name">fuTECH<small>INVENTORY SYSTEM</small></span><button type="button" class="mobile-nav-close" id="navCloseBtn" aria-label="Close navigation">×</button></div>`;
@@ -695,7 +975,7 @@
     if (user) {
       refreshAlerts();
       if (user.must_change_password) {
-        window.setTimeout(() => openChangePassword(true), 250);
+        window.setTimeout(() => openProfile(true), 250);
       }
     }
 

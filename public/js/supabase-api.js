@@ -98,7 +98,7 @@
     }
     const { data: profile, error: profErr } = await sb
       .from("profiles")
-      .select("id, name, email, role, status, must_change_password")
+      .select("id, name, email, role, status, must_change_password, created_at")
       .eq("id", authData.user.id)
       .maybeSingle();
 
@@ -234,6 +234,19 @@
       return jsonResponse(200, { success: true });
     }
 
+    if (method === "POST" && action === "update_profile") {
+      await requireSessionUser();
+      const input = await parseBody(options);
+      const { data, error } = await sb.rpc("update_my_profile", {
+        p_name: String(input.name || ""),
+      });
+      if (error) {
+        const mapped = mapDbError(error);
+        return jsonResponse(mapped.status, { success: false, error: mapped.error });
+      }
+      return jsonResponse(200, { success: true, user: data });
+    }
+
     if (method === "POST" && action === "logout") {
       try {
         const user = await requireSessionUser();
@@ -252,6 +265,7 @@
           name: user.name,
           email: user.email,
           role: user.role,
+          created_at: fmtManila(user.created_at),
           must_change_password: Boolean(user.must_change_password),
         },
         csrf_token: "supabase-jwt",
@@ -273,16 +287,29 @@
     return jsonResponse(200, { success: true, ...(data || {}) });
   }
 
-  async function handleAlerts(method) {
-    if (method !== "GET") {
-      return jsonResponse(405, { success: false, error: "Method not allowed." });
+  async function handleAlerts(method, params, options) {
+    const sb = getClient();
+    if (method === "GET") {
+      const { data, error } = await sb.rpc("get_workspace_alerts");
+      if (error) {
+        const mapped = mapDbError(error);
+        return jsonResponse(mapped.status, { success: false, error: mapped.error });
+      }
+      return jsonResponse(200, { success: true, alerts: data || {} });
     }
-    const { data, error } = await getClient().rpc("get_workspace_alerts");
-    if (error) {
-      const mapped = mapDbError(error);
-      return jsonResponse(mapped.status, { success: false, error: mapped.error });
+    if (method === "POST" && (params.get("action") || "dismiss") === "dismiss") {
+      await requireSessionUser();
+      const input = await parseBody(options);
+      const { data, error } = await sb.rpc("dismiss_workspace_alerts", {
+        p_dismissals: input.dismissals && typeof input.dismissals === "object" ? input.dismissals : {},
+      });
+      if (error) {
+        const mapped = mapDbError(error);
+        return jsonResponse(mapped.status, { success: false, error: mapped.error });
+      }
+      return jsonResponse(200, { success: true, dismissed: data || {} });
     }
-    return jsonResponse(200, { success: true, alerts: data || {} });
+    return jsonResponse(405, { success: false, error: "Method not allowed." });
   }
 
   async function handleLookups(method, params, options) {
@@ -1796,6 +1823,13 @@
         "return_customer",
         "legacy_movement",
       ]);
+    } else if (filter === "rentals") {
+      query = query.in("event_type", [
+        "rental_out",
+        "rental_returned",
+        "rental_extended",
+        "rental_updated",
+      ]);
     } else if (filter === "repairs") {
       query = query.like("event_type", "repair_%");
     } else if (filter === "sales") {
@@ -1964,9 +1998,10 @@
         case "auth.php":
           return await handleAuth(method, params, options);
         case "summary.php":
+        case "dashboard.php":
           return await handleSummary(method);
         case "alerts.php":
-          return await handleAlerts(method);
+          return await handleAlerts(method, params, options);
         case "lookups.php":
           return await handleLookups(method, params, options);
         case "locations.php":
