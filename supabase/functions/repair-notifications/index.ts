@@ -50,6 +50,7 @@ function esc(value: unknown): string {
 }
 
 const REPAIR_STATUS_LABELS: Record<string, string> = {
+  queued: "Queued for Repair",
   waiting_quotation: "Waiting for Quotation Approval",
   waiting_parts: "Waiting for Parts",
   in_progress: "In Progress",

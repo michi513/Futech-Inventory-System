@@ -18,6 +18,7 @@
     under_repair: "Under Repair",
     sold: "Sold",
     retired: "Retired",
+    queued: "Queued for Repair",
     waiting_quotation: "Waiting for Quotation Approval",
     waiting_parts: "Waiting for Parts",
     in_progress: "In Progress",
@@ -38,6 +39,8 @@
     transfer: "Transferred",
     pullout: "Pulled Out",
     return_customer: "Returned from Customer",
+    screen_retired: "Screen Retired",
+    screen_restored: "Screen Restored",
   };
 
   const kinds = {
@@ -48,6 +51,7 @@
     under_repair: "repair",
     sold: "sold",
     retired: "retired",
+    queued: "pending",
     waiting_quotation: "pending",
     waiting_parts: "warn",
     in_progress: "progress",
@@ -72,7 +76,7 @@
 
   function orientationLabel(valStr) {
     if (!valStr) return "";
-    if (valStr === "both") return "Landscape/Portrait";
+    if (valStr === "both" || valStr === "convertible") return "Convertible (Landscape / Portrait)";
     return specLabels[valStr] || valStr;
   }
 
@@ -331,6 +335,7 @@
     $("workIntro").textContent = intro || "";
     $("workError").classList.add("d-none");
     $("workFields").innerHTML = fieldsHtml;
+    $("saveWorkBtn").disabled = false;
     $("saveWorkBtn").textContent = opts.saveLabel || "Save";
     syncSaveAndAddButton(opts);
     lastSubmitterId = "saveWorkBtn";
@@ -346,7 +351,7 @@
       ["Displays", model.screen_displays === "dual" ? "Dual" : "Single"],
       ["Touch", model.touch_capability === "touch" ? "Touch" : model.touch_capability === "non_touch" ? "Non-touch" : ""],
       ["Orientation", orientationLabel(model.orientation)],
-      ["Environment", model.indoor_outdoor === "outdoor" ? "Outdoor" : model.indoor_outdoor === "indoor" ? "Indoor" : ""],
+      ["Environment", model.indoor_outdoor === "both" ? "Indoor / Outdoor" : model.indoor_outdoor === "outdoor" ? "Outdoor" : model.indoor_outdoor === "indoor" ? "Indoor" : ""],
       ["OS", model.os_name],
     ].filter(([, v]) => Boolean(v));
     const defaults = [
@@ -484,6 +489,11 @@
           '<li><hr class="dropdown-divider"></li>',
           `<li><button type="button" class="dropdown-item text-danger" data-act="retire" data-id="${u.id}">Retire Screen</button></li>`,
         );
+      } else if (isAdmin && u.status === "retired") {
+        dropdownItems.push(
+          '<li><hr class="dropdown-divider"></li>',
+          `<li><button type="button" class="dropdown-item text-primary" data-act="restore" data-id="${u.id}">Restore Screen</button></li>`,
+        );
       }
     }
     return `<div class="table-actions">
@@ -502,7 +512,7 @@
     return `<div class="card-flat filter-bar">
       <div><label for="search">${sold ? "Search Sold Screens" : "Search / Scan"}</label><div class="scan-input-group"><input id="search" class="form-control" placeholder="${sold ? "Scan QR, asset tag, serial, customer or contact" : "Scan QR, asset tag, serial, model or specs"}" maxlength="150" autocomplete="off">${sold ? "" : '<button type="button" class="btn btn-outline-secondary" id="scanFocusBtn">Scan QR</button>'}</div></div>
       <div><label for="modelFilter">Screen Type</label><select id="modelFilter" class="form-select"><option value="">All Screen Types</option>${modelOptions(models, qs.get("model_id") || "", false)}</select></div>
-      <div><label for="statusFilter">${sold ? "Repairs" : "Status"}</label><select id="statusFilter" class="form-select">${sold ? '<option value="">All Sold Screens</option><option value="open">With Open Repairs</option>' : `<option value="">All Statuses</option>${enums(["in_stock", "on_demo", "on_rental", "deployed", "under_repair", "sold", "retired"], qs.get("status") || "")}`}</select></div>
+      <div><label for="statusFilter">${sold ? "Repairs" : "Status"}</label><select id="statusFilter" class="form-select">${sold ? '<option value="">All Sold Screens</option><option value="open">With Open Repairs</option>' : `<option value="">All Active Screens</option>${enums(["in_stock", "on_demo", "on_rental", "deployed", "under_repair", "sold", "retired"], qs.get("status") || "")}<option value="all_with_retired"${qs.get("status") === "all_with_retired" ? " selected" : ""}>All Screens (incl. Retired)</option>`}</select></div>
       <div><label for="locationFilter">${sold ? "Current Location" : "Location"}</label><select id="locationFilter" class="form-select"><option value="">All Locations</option>${options(locations, qs.get("location_id") || "", false)}</select></div>
       <div class="d-flex align-items-end gap-2">
         ${!sold && canWrite ? `<button type="button" class="btn btn-outline-primary btn-sm" id="batchAddUnitsBtn">Batch Add</button>` : ""}
@@ -620,7 +630,7 @@
         ];
 
     $("tableHost").innerHTML =
-      `<div class="table-flat"><div class="table-responsive" tabindex="0" role="region" aria-label="${sold ? "Sold screens" : "Screen units"}"><table class="table align-middle"><thead><tr><th class="col-select"><input type="checkbox" class="form-check-input" id="selectAllVisible" aria-label="Select all visible screens"></th>${heads.map((h) => (h.sort ? `<th data-sort-key="${h.sort}">${h.label}</th>` : `<th>${h.label}</th>`)).join("")}</tr></thead><tbody>${rows.map((u) => `<tr><td class="col-select"><input type="checkbox" class="form-check-input unit-select-cb" data-id="${u.id}" aria-label="Select ${esc(unitPrimary(u))}" ${selectedUnitIds.has(Number(u.id)) ? "checked" : ""}></td>${sold ? `<td><strong>${esc(unitPrimary(u))}</strong><div class="cell-secondary">${u.serial_number ? `S/N: ${esc(u.serial_number)} · ` : ""}${esc(u.model_name)} · ${esc(u.screen_size || "Size not recorded")}</div></td><td><strong>${esc(u.customer_name)}</strong><div class="cell-secondary">${esc(u.contact_person)}<br>${esc(u.contact_number)}</div></td><td>${esc(u.installation_location || "Not recorded")}</td><td>${esc(u.location_name || "Not recorded")}</td><td>${esc(saleWarranty(u))}</td><td class="cell-issue">${u.current_issue ? esc(u.current_issue) : "No open issues"}${u.repair_status ? `<div class="mt-1">${badge(u.repair_status)}</div>` : ""}${Number(u.open_repairs) > 1 ? `<div class="cell-secondary">${u.open_repairs} open repairs</div>` : ""}</td><td>${day(u.last_repaired)}</td>` : `<td><strong>${esc(unitPrimary(u))}</strong><div class="cell-secondary">${u.serial_number ? `S/N: ${esc(u.serial_number)}` : "No serial recorded"}</div></td><td>${esc(u.model_name)}<div class="cell-secondary">${esc(u.screen_size || "Size not recorded")} · ${u.screen_displays === "dual" ? "Dual" : "Single"}</div></td><td>${badge(u.status)}${u.rental_client_name ? `<div class="cell-secondary">${esc(u.rental_client_name)}${u.rental_due_date ? ` · Due ${esc(u.rental_due_date)}` : ""}</div>` : ""}</td><td>${esc(u.location_name || "Not recorded")}</td><td>${esc(labels[u.condition_status] || u.condition_status)}</td><td>${Number(u.open_repairs) > 0 ? `<span class="pill pill-repair">${u.open_repairs} open</span>` : "No open repairs"}</td>`}<td>${actions(u)}</td></tr>`).join("") || `<tr><td colspan="${heads.length + 1}" class="empty-state">No screens match these filters.</td></tr>`}</tbody></table></div></div>`;
+      `<div class="table-flat"><div class="table-responsive" tabindex="0" role="region" aria-label="${sold ? "Sold screens" : "Screen units"}"><table class="table align-middle"><thead><tr><th class="col-select"><input type="checkbox" class="form-check-input" id="selectAllVisible" aria-label="Select all visible screens"></th>${heads.map((h) => (h.sort ? `<th data-sort-key="${h.sort}">${h.label}</th>` : `<th>${h.label}</th>`)).join("")}</tr></thead><tbody>${rows.map((u) => `<tr><td class="col-select"><input type="checkbox" class="form-check-input unit-select-cb" data-id="${u.id}" aria-label="Select ${esc(unitPrimary(u))}" ${selectedUnitIds.has(Number(u.id)) ? "checked" : ""}></td>${sold ? `<td><strong>${esc(unitPrimary(u))}</strong><div class="cell-secondary">${u.serial_number ? `S/N: ${esc(u.serial_number)} · ` : ""}${esc(u.model_name)} · ${esc(u.screen_size || "Size not recorded")}</div></td><td><strong>${esc(u.customer_name)}</strong><div class="cell-secondary">${esc(u.contact_person)}<br>${esc(u.contact_number)}</div></td><td>${esc(u.installation_location || "Not recorded")}</td><td>${esc(u.location_name || "Not recorded")}</td><td>${esc(saleWarranty(u))}</td><td class="cell-issue">${u.current_issue ? esc(u.current_issue) : "No open issues"}${u.repair_status ? `<div class="mt-1">${badge(u.repair_status)}</div>` : ""}${Number(u.open_repairs) > 1 ? `<div class="cell-secondary">${u.open_repairs} open repairs</div>` : ""}</td><td>${day(u.last_repaired)}</td>` : `<td><strong>${esc(unitPrimary(u))}</strong><div class="cell-secondary">${u.serial_number ? `S/N: ${esc(u.serial_number)}` : "No serial recorded"}</div></td><td>${esc(u.model_name)}<div class="cell-secondary">${esc(u.screen_size || "Size not recorded")} · ${u.screen_displays === "dual" ? "Dual" : "Single"}</div></td><td>${badge(u.status)}${u.rental_client_name ? `<div class="cell-secondary">${esc(u.rental_client_name)}${u.rental_due_date ? ` · Due ${esc(u.rental_due_date)}` : ""}</div>` : ""}</td><td>${esc(u.location_name || "Not recorded")}</td><td>${esc(labels[u.condition_status] || u.condition_status)}</td><td>${Number(u.open_repairs) > 0 ? `<button type="button" class="btn btn-link p-0 border-0 text-decoration-none" data-act="unit-repairs" data-id="${u.id}" data-repair-id="${u.active_repair_id || ""}" title="${Number(u.open_repairs) > 1 ? `${u.open_repairs} open repairs — click to inspect` : "Open repair ticket"}">${badge(u.repair_status || "queued")}</button>${Number(u.open_repairs) > 1 ? `<div class="cell-secondary">${u.open_repairs} open</div>` : ""}` : "No open repairs"}</td>`}<td>${actions(u)}</td></tr>`).join("") || `<tr><td colspan="${heads.length + 1}" class="empty-state">No screens match these filters.</td></tr>`}</tbody></table></div></div>`;
 
     if (window.TableTools?.bindSortHeaders) {
       window.TableTools.bindSortHeaders($("tableHost"), sortState, () => {
@@ -677,8 +687,13 @@
     if (page === "sales") {
       q.set("sold", "1");
       if ($("statusFilter")?.value === "open") q.set("open_repairs", "1");
-    } else if ($("statusFilter")?.value) {
-      q.set("status", $("statusFilter").value);
+    } else {
+      const st = $("statusFilter")?.value || "";
+      if (!st) {
+        q.set("not_retired", "1");
+      } else if (st !== "all_with_retired") {
+        q.set("status", st);
+      }
     }
     const qs = new URLSearchParams(location.search);
     if (qs.get("open_repairs") === "1") q.set("open_repairs", "1");
@@ -855,18 +870,45 @@
     }
   }
 
+  function bindDefectiveSync(statusFieldName = "status", isStatusLocked = false) {
+    const condSel = document.querySelector('#workFields [name="condition_status"]');
+    const statusSel = statusFieldName
+      ? document.querySelector(`#workFields [name="${statusFieldName}"]`)
+      : null;
+    const noteWrap = $("defectNoteWrap");
+    const sync = () => {
+      const isDefective = condSel?.value === "defective";
+      if (noteWrap) noteWrap.classList.toggle("d-none", !isDefective);
+      if (isDefective && statusSel && !isStatusLocked) {
+        if (Array.from(statusSel.options).some((o) => o.value === "under_repair")) {
+          statusSel.value = "under_repair";
+        }
+      }
+    };
+    if (condSel) condSel.addEventListener("change", sync);
+    if (statusSel && !isStatusLocked) {
+      statusSel.addEventListener("change", () => {
+        if (condSel?.value === "defective" && statusSel.value !== "under_repair" && statusSel.value !== "retired") {
+          statusSel.value = "under_repair";
+          notify("Defective company screens are placed Under Repair automatically.", true);
+        }
+      });
+    }
+    sync();
+  }
+
   async function unitForm(id) {
     const u = id ? (await api("units.php?id=" + id)).unit : {};
+    const hasOpenRepairs = Number(u.open_repairs) > 0;
+    const lockedStatus = u.status === "sold" || u.status === "on_rental" || hasOpenRepairs;
     const statuses =
       u.status === "sold"
         ? ["sold"]
         : u.status === "on_rental"
           ? ["on_rental"]
-          : Number(u.open_repairs) > 0
+          : hasOpenRepairs
             ? ["under_repair"]
-            : id
-              ? ["in_stock", "on_demo", "deployed", "under_repair", "retired"]
-              : ["in_stock", "on_demo", "deployed", "retired"];
+            : ["in_stock", "on_demo", "deployed", "under_repair", "retired"];
 
     const assetTagField = !id
       ? `<div><label class="form-label" for="f_asset_tag">Asset Tag</label><input class="form-control bg-light" id="f_asset_tag" name="asset_tag" type="text" value="" readonly placeholder="Select a Screen Type"><p class="form-text mb-0">Auto-generated from Screen Type (permanent)</p></div>`
@@ -888,8 +930,21 @@
         disabled: !!id,
         help: id ? "Use Move Screen to change its location and keep its history." : "",
       }) +
-      field("status", "Screen Status", enums(statuses, u.status || "in_stock"), "select") +
-      field("condition_status", "Condition", enums(["new", "used", "defective"], u.condition_status || "new"), "select") +
+      field("status", "Screen Status", enums(statuses, u.status || "in_stock"), "select", {
+        disabled: lockedStatus,
+        help: hasOpenRepairs ? "Remains Under Repair while open repairs exist." : "",
+      }) +
+      field(
+        "condition_status",
+        "Condition",
+        enums(hasOpenRepairs ? ["defective"] : ["new", "used", "defective"], hasOpenRepairs ? "defective" : u.condition_status || "new"),
+        "select",
+        {
+          disabled: hasOpenRepairs,
+          help: hasOpenRepairs ? "Remains Defective while open repairs exist." : "Marking Defective sets Under Repair and logs a Queued ticket.",
+        },
+      ) +
+      `<div id="defectNoteWrap" class="field-wide d-none">${field("defect_notes", "Defect / Issue Description (auto repair ticket)", "", "textarea", { wide: true, placeholder: "Describe the issue for the automatic Queued for Repair ticket (optional)" })}</div>` +
       field("warranty_expiry", "Warranty Expiry", u.warranty_expiry, "date", {
         disabled: u.status === "sold",
         help: u.status === "sold" ? "Customer warranty is managed under Sale Details." : "Supplier / unit warranty end date.",
@@ -945,6 +1000,7 @@
           current_location_id: id ? u.current_location_id : val("current_location_id"),
           status: val("status"),
           condition_status: val("condition_status"),
+          defect_notes: val("defect_notes"),
           purchase_date: val("purchase_date"),
           warranty_expiry: id && u.status === "sold" ? u.warranty_expiry : val("warranty_expiry"),
           processor: val("processor"),
@@ -991,6 +1047,7 @@
     );
 
     bindModelSpecPreview();
+    bindDefectiveSync("status", lockedStatus);
 
     if (!id) {
       const modelSelect = document.querySelector('#workFields [name="item_model_id"]');
@@ -1026,8 +1083,11 @@
       `<div id="selectedModelSpecs" class="field-wide model-spec-preview d-none" aria-live="polite"></div>` +
       section("INITIAL LOCATION & DETAILS") +
       field("current_location_id", "Warehouse / Location", options(locations, ""), "select", { required: true }) +
-      field("status", "Initial Status", enums(["in_stock", "on_demo", "deployed"], "in_stock"), "select") +
-      field("condition_status", "Condition", enums(["new", "used", "defective"], "new"), "select") +
+      field("status", "Initial Status", enums(["in_stock", "on_demo", "deployed", "under_repair"], "in_stock"), "select") +
+      field("condition_status", "Condition", enums(["new", "used", "defective"], "new"), "select", {
+        help: "Marking Defective sets Under Repair and opens Queued tickets.",
+      }) +
+      `<div id="defectNoteWrap" class="field-wide d-none">${field("defect_notes", "Defect / Issue Description (auto repair ticket)", "", "textarea", { wide: true, placeholder: "Optional defect note attached to each unit's auto-created repair ticket" })}</div>` +
       field("color", "Color", "", "text", { max: 50 }) +
       field("purchase_date", "Received / Purchase Date", "", "date") +
       field("warranty_expiry", "Warranty Expiry", "", "date") +
@@ -1075,6 +1135,7 @@
             current_location_id: val("current_location_id"),
             status: val("status"),
             condition_status: val("condition_status"),
+            defect_notes: val("defect_notes"),
             color: val("color"),
             purchase_date: val("purchase_date"),
             warranty_expiry: val("warranty_expiry"),
@@ -1110,6 +1171,7 @@
     );
 
     bindModelSpecPreview();
+    bindDefectiveSync("status", false);
   }
 
   async function moveForm(id) {
@@ -1120,6 +1182,7 @@
     }
     const requestKey = `${u.id}-${Date.now()}`;
     const hasOpenRepairs = Number(u.open_repairs) > 0;
+    const lockedMoveStatus = hasOpenRepairs || u.status === "on_rental";
     const baseAllowed = u.status === "on_rental"
       ? ["transfer"]
       : ["demo_out", "deploy", "transfer", "pullout", "return_customer"];
@@ -1130,14 +1193,23 @@
       field("moved_at", "Movement Date", todayManilaIso(), "date", { required: true }) +
       field("to_location_id", "New Location", options(locations, ""), "select", { required: true }) +
       field("handled_by", "Handled By", user.name, "text", { required: true, max: 100 }) +
-      field("condition_status", "Condition Check", enums(["new", "used", "defective"], u.condition_status || "new"), "select") +
+      field(
+        "condition_status",
+        "Condition Check",
+        enums(hasOpenRepairs ? ["defective"] : ["new", "used", "defective"], hasOpenRepairs ? "defective" : u.condition_status || "new"),
+        "select",
+        {
+          disabled: hasOpenRepairs,
+          help: hasOpenRepairs ? "Remains Defective while open repairs exist." : "Marking Defective sets Under Repair.",
+        },
+      ) +
       field(
         "status_after",
         "Screen Status After Move",
-        enums(hasOpenRepairs ? ["under_repair"] : u.status === "on_rental" ? ["on_rental"] : ["in_stock", "on_demo", "deployed"], u.status),
+        enums(hasOpenRepairs ? ["under_repair"] : u.status === "on_rental" ? ["on_rental"] : ["in_stock", "on_demo", "deployed", "under_repair"], u.status),
         "select",
         {
-          disabled: hasOpenRepairs || u.status === "on_rental",
+          disabled: lockedMoveStatus,
           help: hasOpenRepairs
             ? "Remains Under Repair while an open repair exists."
             : u.status === "on_rental"
@@ -1145,6 +1217,7 @@
               : "",
         },
       ) +
+      `<div id="defectNoteWrap" class="field-wide d-none">${field("defect_notes", "Defect / Issue Description (auto repair ticket)", "", "textarea", { wide: true, placeholder: "Optional defect description for the auto-created Queued repair ticket" })}</div>` +
       field("notes", "Notes / Remarks", "", "textarea", { wide: true });
 
     openForm(
@@ -1162,6 +1235,7 @@
             handled_by: val("handled_by"),
             condition_status: val("condition_status"),
             status_after: val("status_after"),
+            defect_notes: val("defect_notes"),
             notes: val("notes"),
             request_key: requestKey,
           }),
@@ -1188,11 +1262,12 @@
         allowedLocs,
         allowedLocs.some((l) => String(l.id) === old) ? old : "",
       );
-      if (m.status && !hasOpenRepairs && u.status !== "on_rental") {
+      if (m.status && !hasOpenRepairs && u.status !== "on_rental" && val("condition_status") !== "defective") {
         set("status_after", m.status);
       }
     };
     document.querySelector('#workFields [name="movement_type"]').onchange();
+    bindDefectiveSync("status_after", lockedMoveStatus);
   }
 
   async function bulkMoveForm() {
@@ -1206,7 +1281,8 @@
       field("to_location_id", "Destination Location", options(locations, ""), "select", { required: true }) +
       field("handled_by", "Handled By", user.name, "text", { required: true, max: 100 }) +
       field("condition_status", "Condition Check (Optional Override)", `<option value="">Keep Each Unit's Current Condition</option>${enums(["new", "used", "defective"], "")}`, "select") +
-      field("status_after", "Screen Status After Move", enums(["in_stock", "on_demo", "deployed"], "deployed"), "select") +
+      field("status_after", "Screen Status After Move", enums(["in_stock", "on_demo", "deployed", "under_repair"], "deployed"), "select") +
+      `<div id="defectNoteWrap" class="field-wide d-none">${field("defect_notes", "Defect / Issue Description (auto repair ticket)", "", "textarea", { wide: true, placeholder: "Optional defect description for auto-created Queued repair tickets" })}</div>` +
       field("notes", "Notes / Delivery Reference", "", "textarea", { wide: true });
 
     openForm(
@@ -1224,6 +1300,7 @@
             handled_by: val("handled_by"),
             condition_status: val("condition_status") || null,
             status_after: val("status_after"),
+            defect_notes: val("defect_notes"),
             notes: val("notes"),
             request_key: requestKey,
           }),
@@ -1244,6 +1321,89 @@
         }
       },
       { saveLabel: `Move ${ids.length} Screens` },
+    );
+    bindDefectiveSync("status_after", false);
+  }
+
+  async function retireForm(id) {
+    const u = await getScreenUnit(id);
+    if (!u) return;
+    if (u.status === "retired") return notify("This screen is already retired.", true);
+    if (u.status === "sold") return notify("Sold screens belong to customers and cannot be retired.", true);
+    if (u.status === "on_rental") return notify("Return the active rental before retiring this screen.", true);
+    const openCount = Number(u.open_repairs || 0);
+    const html =
+      section(`RETIRE SCREEN · ${unitPrimary(u)}`) +
+      `<div class="field-wide alert alert-warning mb-0 small">
+        Retiring removes this screen from active inventory counts and hides it from the default Units list, while keeping its Asset Tag, QR code scan history, and logs permanently.${openCount > 0 ? ` <strong>${openCount} open repair ticket${openCount === 1 ? "" : "s"} will be automatically resolved upon retirement.</strong>` : ""}
+      </div>` +
+      field("reason", "Retirement Reason", "", "textarea", {
+        wide: true,
+        required: true,
+        rows: 3,
+        placeholder: "e.g., Beyond economical repair, obsolete panel, lost/written off...",
+      });
+
+    openForm(
+      "Retire Screen",
+      `${u.model_name || "Screen"} · Current location: ${u.location_name || "Not recorded"}`,
+      html,
+      async () => {
+        const reason = val("reason").trim();
+        if (!reason) throw new Error("Please provide a retirement reason.");
+        await api("units.php?action=retire", {
+          method: "POST",
+          body: JSON.stringify({ id, reason }),
+        });
+        workModal.hide();
+        unitCache.clear();
+        refreshShellAlerts();
+        await refreshActiveViews();
+        notify("Screen retired.");
+      },
+      { saveLabel: "Retire Screen" },
+    );
+  }
+
+  async function restoreForm(id) {
+    const u = await getScreenUnit(id);
+    if (!u) return;
+    if (u.status !== "retired") return notify("Only retired screens can be restored.", true);
+    const html =
+      section(`RESTORE SCREEN · ${unitPrimary(u)}`) +
+      `<div class="field-wide small text-muted mb-1">
+        Previous retirement reason: <strong>${esc(u.archive_reason || "Not recorded")}</strong>
+      </div>` +
+      field("condition_status", "Restored Condition", enums(["used", "new", "defective"], "used"), "select", {
+        required: true,
+        help: "Demo / Used and New restore as In Stock. Defective restores as Under Repair and opens a Queued repair ticket.",
+      }) +
+      field("notes", "Restoration Notes", "", "textarea", {
+        wide: true,
+        rows: 2,
+        placeholder: "Optional notes on why this unit is returning to active inventory...",
+      });
+
+    openForm(
+      "Restore Retired Screen",
+      `${u.model_name || "Screen"} · Last location: ${u.location_name || "Not recorded"}`,
+      html,
+      async () => {
+        const res = await api("units.php?action=restore", {
+          method: "POST",
+          body: JSON.stringify({
+            id,
+            condition_status: val("condition_status"),
+            notes: val("notes").trim(),
+          }),
+        });
+        workModal.hide();
+        unitCache.clear();
+        refreshShellAlerts();
+        await refreshActiveViews();
+        notify(`Screen restored as ${labels[res.status] || res.status}.`);
+      },
+      { saveLabel: "Restore Screen" },
     );
   }
 
@@ -1572,13 +1732,17 @@
     const html =
       section(`RETURN SCREEN · ${r.asset_tag || "#" + r.item_unit_id}`) +
       field("return_location_id", "Return Warehouse / Branch", options(warehouses.length ? warehouses : locations, ""), "select", { required: true }) +
-      field("condition_status", "Returned Condition", enums(["new", "used", "defective"], r.condition_status || "used"), "select", { required: true }) +
+      field("condition_status", "Returned Condition", enums(["new", "used", "defective"], r.condition_status || "used"), "select", {
+        required: true,
+        help: "Defective returns automatically place the screen Under Repair and open a Queued ticket.",
+      }) +
+      `<div id="defectNoteWrap" class="field-wide d-none">${field("defect_notes", "Defect / Issue Description (auto repair ticket)", "", "textarea", { wide: true, placeholder: "Optional defect description for the auto-created Queued repair ticket" })}</div>` +
       field("handled_by", "Handled By", user.name, "text", { required: true, max: 100 }) +
       field("notes", "Return Inspection Notes", "", "textarea", { wide: true });
 
     openForm(
       "Return Rented Screen",
-      `Client: ${r.client_name} · Screen returns to warehouse as In Stock (or Under Repair if repairs are open).`,
+      `Client: ${r.client_name} · Screen returns to warehouse as In Stock (or Under Repair if Defective / open repairs exist).`,
       html,
       async () => {
         const res = await api("rentals.php?action=return", {
@@ -1587,6 +1751,7 @@
             id,
             return_location_id: val("return_location_id"),
             condition_status: val("condition_status"),
+            defect_notes: val("defect_notes"),
             handled_by: val("handled_by"),
             notes: val("notes"),
           }),
@@ -1605,6 +1770,7 @@
       },
       { saveLabel: "Confirm Return" },
     );
+    bindDefectiveSync("", true);
   }
 
   async function viewRental(id) {
@@ -1787,7 +1953,7 @@
       field(
         "repair_status",
         "Repair Status",
-        enums(["waiting_quotation", "waiting_parts", "in_progress", "resolved"], r.repair_status || "waiting_quotation"),
+        enums(["queued", "waiting_quotation", "waiting_parts", "in_progress", "resolved"], r.repair_status || "queued"),
         "select",
         { required: true },
       ) +
@@ -1807,7 +1973,7 @@
 
     openForm(
       isEdit ? "Update Repair" : "Log Repair",
-      "Tickets start at Waiting for Quotation Approval. Screen movement is required only for In Progress and Resolved.",
+      "Tickets default to Queued for Repair. Use Waiting for Quotation Approval only when approval is needed; move the screen before In Progress or Resolved.",
       html,
       async () => {
         const chosenUnitId = isEdit ? r.item_unit_id : Number(unitPicker?.getValue() || 0);
@@ -1927,7 +2093,7 @@
         allowed.some((l) => String(l.id) === old) ? old : u?.current_location_id,
       );
       $("repairLocationNote").textContent =
-        `Current screen location: ${u?.location_name || "Not recorded"}. Waiting for Quotation Approval and Waiting for Parts can be logged right away; move the screen to the repair location before moving to In Progress or Resolved.${u?.status === "sold" ? " This screen remains Sold throughout repair." : ""}`;
+        `Current screen location: ${u?.location_name || "Not recorded"}. Queued for Repair, Waiting for Quotation Approval, and Waiting for Parts can be logged right away; move the screen to the repair location before moving to In Progress or Resolved.${u?.status === "sold" ? " This screen remains Sold throughout repair." : ""}`;
     };
 
     document.querySelector('#workFields [name="repair_mode"]').onchange = syncLocations;
@@ -1962,6 +2128,7 @@
       const curStatus = $("repairFilter")?.value || "";
       const curAlert = $("repairAlertFilter")?.value || "";
       const cards = [
+        ["status:queued", "Queued", r.queued || 0, (r.queued || 0) > 0 ? "alert-card-warn" : ""],
         ["status:waiting_quotation", "Waiting Quotation", r.waiting_quotation || 0, ""],
         ["status:waiting_parts", "Waiting Parts", r.waiting_parts || 0, "alert-card-warn"],
         ["status:in_progress", "In Progress", r.in_progress || 0, ""],
@@ -1991,7 +2158,7 @@
       <div class="alert-strip mb-3" id="repairAlertStrip"></div>
       <div class="card-flat filter-bar">
         <div><label for="repairSearch">Search Repairs</label><input id="repairSearch" class="form-control" placeholder="Asset tag, serial, customer, tech or issue" maxlength="150"></div>
-        <div><label for="repairFilter">Repair Status</label><select id="repairFilter" class="form-select"><option value="">All Statuses</option>${enums(["waiting_quotation", "waiting_parts", "in_progress", "resolved"], initialStatus)}</select></div>
+        <div><label for="repairFilter">Repair Status</label><select id="repairFilter" class="form-select"><option value="">All Statuses</option>${enums(["queued", "waiting_quotation", "waiting_parts", "in_progress", "resolved"], initialStatus)}</select></div>
         <div><label for="repairAlertFilter">Alert Filter</label><select id="repairAlertFilter" class="form-select"><option value="">All Tickets</option><option value="aging"${initialAlert === "aging" ? " selected" : ""}>Aging (&gt; 7 days)</option><option value="needs_move"${initialAlert === "needs_move" ? " selected" : ""}>Needs Physical Move</option><option value="unassigned"${initialAlert === "unassigned" ? " selected" : ""}>Unassigned Technician</option></select></div>
         <div><label>Screen Filter</label><p class="mb-0 small text-muted">${q.get("unit_id") ? 'One screen · <a href="repairs.html">Clear filter</a>' : "All screens, including sold"}</p></div>
         <div class="d-flex align-items-end"><button type="button" class="btn btn-outline-secondary btn-sm" id="exportRepairsCsvBtn">Export CSV</button></div>
@@ -2087,11 +2254,18 @@
       field("address", "Address", l.address, "textarea", { wide: true, max: 255 });
 
     openForm(id ? "Edit Location" : "Add Location", "", html, async () => {
+      const normalized = val("name").trim().toLowerCase();
+      const dup = locations.find(
+        (x) => String(x.id) !== String(id || "") && String(x.name || "").trim().toLowerCase() === normalized,
+      );
+      if (dup) {
+        throw new Error(`Location "${dup.name}" already exists.`);
+      }
       await api("locations.php", {
         method: id ? "PUT" : "POST",
         body: JSON.stringify({
           id,
-          name: val("name"),
+          name: val("name").trim(),
           type: val("type"),
           address: val("address"),
         }),
@@ -2101,6 +2275,35 @@
       renderLocationsTable();
       notify(id ? "Location updated." : "Location added.");
     });
+
+    const locNameInput = document.querySelector('#workFields [name="name"]');
+    const checkLocationDup = () => {
+      const normalized = (locNameInput?.value || "").trim().toLowerCase();
+      const dup =
+        normalized &&
+        locations.find(
+          (x) => String(x.id) !== String(id || "") && String(x.name || "").trim().toLowerCase() === normalized,
+        );
+      const errBox = $("workError");
+      const saveBtn = $("saveWorkBtn");
+      if (dup) {
+        if (errBox) {
+          errBox.textContent = `Duplicate location: "${dup.name}" already exists.`;
+          errBox.classList.remove("d-none");
+        }
+        if (saveBtn) saveBtn.disabled = true;
+      } else {
+        if (errBox && errBox.textContent.startsWith("Duplicate location:")) {
+          errBox.classList.add("d-none");
+          errBox.textContent = "";
+        }
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    };
+    if (locNameInput) {
+      locNameInput.addEventListener("input", checkLocationDup);
+      checkLocationDup();
+    }
   }
 
   function renderLocationsTable() {
@@ -2170,7 +2373,7 @@
           <div class="unit-context-stats">
             <span><strong>Installation Location:</strong> ${esc(u.installation_location || "Not recorded")}</span>
             <span><strong>Warranty:</strong> ${esc(saleWarranty(u))}</span>
-            <span><strong>Open Repairs:</strong> ${openCount > 0 ? `<span class="pill pill-repair">${openCount} open</span>` : "0 open"}</span>
+            <span><strong>Open Repairs:</strong> ${openCount > 0 ? `<button type="button" class="btn btn-link p-0 border-0 text-decoration-none" data-tab-jump="repairs">${badge(u.repair_status || "queued")}</button>${openCount > 1 ? ` (${openCount} open)` : ""}` : "0 open"}</span>
           </div>
         </div>
         <div class="unit-context-actions">
@@ -2229,8 +2432,9 @@
     return `<div class="unit-context-banner unit-context-retired">
       <div class="unit-context-main">
         <div class="unit-context-eyebrow">RETIRED SCREEN</div>
-        <div class="unit-context-title">${esc(labels[u.status] || u.status || "Retired")}</div>
+        <div class="unit-context-title">${esc(u.archive_reason || "Retired from active inventory")}</div>
         <div class="unit-context-stats">
+          <span><strong>Retired Date:</strong> ${esc(u.archived_at ? day(u.archived_at) : "Not recorded")}</span>
           <span><strong>Condition:</strong> ${esc(labels[u.condition_status] || u.condition_status || "Not recorded")}</span>
           <span><strong>Last Location:</strong> ${esc(u.location_name || "Not recorded")}</span>
         </div>
@@ -2339,6 +2543,10 @@
         detailItem("Operating System", u.os_name) +
         detailItem("Orientation", orientationLabel(u.orientation) || u.orientation) +
         detailItem("Last Repaired", u.last_repaired ? day(u.last_repaired) : "Not recorded") +
+        (u.status === "retired"
+          ? detailItem("Retired Date", u.archived_at ? day(u.archived_at) : "Not recorded") +
+            detailItem("Retirement Reason", u.archive_reason || "Not recorded", true)
+          : "") +
         detailItem("Features", (u.features || []).map((f) => f.name).join(", "), true) +
         "</div>" +
         actionCard +
@@ -2349,6 +2557,8 @@
               ${u.status !== "retired" ? `<button type="button" class="btn btn-outline-primary" data-act="repair" data-id="${u.id}">Log Repair</button>` : ""}
               ${!["sold", "retired"].includes(u.status) ? `<button type="button" class="btn btn-outline-secondary" data-act="edit" data-id="${u.id}">Edit Details</button>` : ""}
               ${u.status !== "retired" ? `<button type="button" class="btn btn-outline-secondary" data-act="${u.sale_id ? "edit-sale" : "sale"}" data-id="${u.id}">${u.sale_id ? "Edit Sale Details" : "Record Sale"}</button>` : ""}
+              ${isAdmin && u.status === "retired" ? `<button type="button" class="btn btn-primary" data-act="restore" data-id="${u.id}">Restore Screen</button>` : ""}
+              ${isAdmin && !["sold", "retired", "on_rental"].includes(u.status) ? `<button type="button" class="btn btn-outline-danger" data-act="retire" data-id="${u.id}">Retire Screen</button>` : ""}
             </div>`
           : "");
     } else if (tab === "specs") {
@@ -2634,23 +2844,12 @@
       if (a === "rent") return rentalForm(null, id).catch(error);
       if (a === "sale" || a === "edit-sale") return saleForm(id).catch(error);
       if (a === "repair") return repairForm(0, id).catch(error);
-      if (a === "retire") {
-        const ok = await window.Futech.confirm(
-          "Retire this screen? This stops active inventory counts while keeping history intact.",
-          "Retire Screen",
-          "Retire",
-          true,
-        );
-        if (!ok) return;
-        return api("units.php?id=" + id, { method: "DELETE" })
-          .then(() => {
-            unitCache.clear();
-            refreshShellAlerts();
-            return refreshActiveViews();
-          })
-          .then(() => notify("Screen retired."))
-          .catch(error);
+      if (a === "unit-repairs") {
+        const rid = Number(actBtn.dataset.repairId || 0);
+        return (rid ? viewRepair(rid) : view(id, "repairs")).catch(error);
       }
+      if (a === "retire") return retireForm(id).catch(error);
+      if (a === "restore") return restoreForm(id).catch(error);
     }
 
     const tabBtn = e.target.closest(".detail-tabs [data-tab]");

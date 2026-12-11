@@ -2,6 +2,7 @@
 
 let currentUser = null;
 let allModels = [];
+let allModelsCatalog = [];
 let filteredModels = [];
 let osList = [];
 let categoryList = [];
@@ -27,7 +28,23 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("addModelBtn").addEventListener("click", () => {
     resetModelForm();
     document.getElementById("modelModalTitle").textContent = "Add Screen Type";
+    checkModelDuplicate();
     modelModalInstance.show();
+  });
+
+  [
+    "modelName",
+    "screenSize",
+    "categorySelect",
+    "osSelect",
+    "screenDisplays",
+    "touchCapability",
+    "orientation",
+    "indoorOutdoor",
+  ].forEach((fieldId) => {
+    const el = document.getElementById(fieldId);
+    if (!el) return;
+    el.addEventListener(el.tagName === "SELECT" ? "change" : "input", checkModelDuplicate);
   });
 
   document.getElementById("modelForm").addEventListener("submit", handleSaveModel);
@@ -144,7 +161,105 @@ async function loadModels() {
     return;
   }
   allModels = data.models || [];
+  if (!search && !lowOnly) {
+    allModelsCatalog = allModels;
+  } else {
+    loadModelsCatalog();
+  }
   renderModels();
+}
+
+async function loadModelsCatalog() {
+  try {
+    const res = await fetch("../api/models.php");
+    const data = await res.json();
+    if (data.success && Array.isArray(data.models)) {
+      allModelsCatalog = data.models;
+    }
+  } catch (_) {}
+}
+
+function normOrient(val) {
+  return val === "convertible" ? "both" : String(val || "portrait");
+}
+
+function formatOrientShort(val) {
+  const o = normOrient(val);
+  if (o === "landscape") return "Landscape";
+  if (o === "both") return "Convertible (L/P)";
+  return "Portrait";
+}
+
+function checkModelDuplicate() {
+  const notice = document.getElementById("modelDuplicateNotice");
+  const saveBtn = document.getElementById("saveModelBtn");
+  const id = Number(document.getElementById("modelId")?.value || 0);
+  const name = (document.getElementById("modelName")?.value || "").trim().toLowerCase();
+  const size = (document.getElementById("screenSize")?.value || "").trim().toLowerCase();
+  const catId = String(document.getElementById("categorySelect")?.value || "");
+  const osId = String(document.getElementById("osSelect")?.value || "");
+  const displays = String(document.getElementById("screenDisplays")?.value || "single");
+  const touch = String(document.getElementById("touchCapability")?.value || "non_touch");
+  const orient = normOrient(document.getElementById("orientation")?.value);
+  const env = String(document.getElementById("indoorOutdoor")?.value || "indoor");
+
+  const catalog = (allModelsCatalog.length ? allModelsCatalog : allModels).filter(
+    (m) => Number(m.id) !== id,
+  );
+
+  if (!name) {
+    if (notice) notice.className = "alert d-none mb-3";
+    if (saveBtn) saveBtn.disabled = false;
+    return false;
+  }
+
+  const exactMatch = catalog.find(
+    (m) =>
+      String(m.model_name || "").trim().toLowerCase() === name &&
+      String(m.screen_size || "").trim().toLowerCase() === size &&
+      String(m.category_id || "") === catId &&
+      String(m.os_id || "") === osId &&
+      String(m.screen_displays || "single") === displays &&
+      String(m.touch_capability || "non_touch") === touch &&
+      normOrient(m.orientation) === orient &&
+      String(m.indoor_outdoor || "indoor") === env,
+  );
+
+  if (exactMatch) {
+    if (notice) {
+      notice.className = "alert alert-danger mb-3";
+      notice.textContent = `Duplicate screen type detected: "${exactMatch.model_name}"${exactMatch.screen_size ? ` (${exactMatch.screen_size})` : ""} with these exact specifications already exists.`;
+    }
+    if (saveBtn) saveBtn.disabled = true;
+    return true;
+  }
+
+  const sameNameSize = catalog.filter(
+    (m) =>
+      String(m.model_name || "").trim().toLowerCase() === name &&
+      String(m.screen_size || "").trim().toLowerCase() === size,
+  );
+
+  if (sameNameSize.length) {
+    const variants = sameNameSize
+      .slice(0, 3)
+      .map(
+        (m) =>
+          `${m.category_name || "Category"} / ${m.os_name || "OS"} / ${m.screen_displays === "dual" ? "Dual" : "Single"} / ${m.touch_capability === "touch" ? "Touch" : "Non-touch"} / ${formatOrientShort(m.orientation)}`,
+      )
+      .join("; ");
+    const extra = sameNameSize.length > 3 ? ` (+${sameNameSize.length - 3} more)` : "";
+    if (notice) {
+      notice.className = "alert alert-warning mb-3";
+      notice.textContent = `Heads up: ${sameNameSize.length} screen type variant${sameNameSize.length === 1 ? "" : "s"} already use "${sameNameSize[0].model_name}"${size ? ` (${sameNameSize[0].screen_size})` : ""}: ${variants}${extra}. Make sure your specs differ intentionally.`;
+    }
+    if (saveBtn) saveBtn.disabled = false;
+    return false;
+  }
+
+  if (notice) notice.className = "alert d-none mb-3";
+  if (saveBtn) saveBtn.disabled = false;
+  return false;
 }
 
 function renderModels() {
@@ -167,13 +282,13 @@ function renderModels() {
       .map((m) => {
         const displayLabel = m.screen_displays === "dual" ? "Dual" : "Single";
         const touchLabel = m.touch_capability === "touch" ? "Touch" : "Non-touch";
-        const envLabel = m.indoor_outdoor === "outdoor" ? "Outdoor" : "Indoor";
-        const orientLabel =
-          m.orientation === "landscape"
-            ? "Landscape"
-            : m.orientation === "convertible"
-              ? "Convertible"
-              : "Portrait";
+        const envLabel =
+          m.indoor_outdoor === "outdoor"
+            ? "Outdoor"
+            : m.indoor_outdoor === "both"
+              ? "Indoor/Outdoor"
+              : "Indoor";
+        const orientLabel = formatOrientShort(m.orientation);
         const prefixBadge = m.resolved_prefix
           ? `<span class="badge bg-light text-secondary border ms-1">${escapeHtml(m.resolved_prefix)}</span>`
           : "";
@@ -229,6 +344,10 @@ function resetModelForm() {
   document.getElementById("modelForm").reset();
   document.getElementById("modelId").value = "";
   document.getElementById("modelFormError").classList.add("d-none");
+  const notice = document.getElementById("modelDuplicateNotice");
+  if (notice) notice.className = "alert d-none mb-3";
+  const btn = document.getElementById("saveModelBtn");
+  if (btn) btn.disabled = false;
 }
 
 function editModel(id) {
@@ -243,7 +362,7 @@ function editModel(id) {
   document.getElementById("osSelect").value = m.os_id;
   document.getElementById("screenDisplays").value = m.screen_displays;
   document.getElementById("touchCapability").value = m.touch_capability;
-  document.getElementById("orientation").value = m.orientation;
+  document.getElementById("orientation").value = normOrient(m.orientation);
   document.getElementById("indoorOutdoor").value = m.indoor_outdoor;
   document.getElementById("defaultProcessor").value = m.default_processor || "";
   document.getElementById("defaultRam").value = m.default_ram || "";
@@ -253,11 +372,13 @@ function editModel(id) {
   document.getElementById("reorderLevel").value = m.reorder_level;
   document.getElementById("modelNotes").value = m.notes || "";
   document.getElementById("modelModalTitle").textContent = "Edit Screen Type";
+  checkModelDuplicate();
   modelModalInstance.show();
 }
 
 async function handleSaveModel(e) {
   e.preventDefault();
+  if (checkModelDuplicate()) return;
   const errEl = document.getElementById("modelFormError");
   errEl.classList.add("d-none");
 

@@ -2,6 +2,7 @@
 
 let currentPartsUser = null;
 let partsById = new Map();
+let allPartsCatalog = [];
 let partsModal = null;
 let stockModal = null;
 let historyModal = null;
@@ -101,6 +102,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     partsElement("addPartBtn").classList.toggle("d-none", !partsCanEdit());
     partsElement("addPartBtn").addEventListener("click", openAddPart);
     partsElement("partForm").addEventListener("submit", savePart);
+    partsElement("partName").addEventListener("input", checkPartDuplicate);
+    partsElement("partLocation").addEventListener("change", checkPartDuplicate);
     partsElement("stockForm").addEventListener("submit", saveStockMovement);
     partsElement("exportPartsCsvBtn").addEventListener("click", () => {
       exportPartsCsv().catch((err) => partsMessage(partsFailure(err), true));
@@ -266,7 +269,49 @@ async function loadParts() {
     tbody.innerHTML =
       '<tr><td colspan="6" class="text-center text-danger py-4">Unable to load parts.</td></tr>';
     return false;
+  } finally {
+    refreshPartsCatalog();
   }
+}
+
+async function refreshPartsCatalog() {
+  try {
+    const data = await partsApi("../api/parts.php?per_page=1000");
+    if (Array.isArray(data?.parts)) {
+      allPartsCatalog = data.parts;
+    }
+  } catch (_) {}
+}
+
+function checkPartDuplicate() {
+  const id = Number(partsElement("partId")?.value || 0);
+  const name = (partsElement("partName")?.value || "").trim().toLowerCase();
+  const locId = String(partsElement("partLocation")?.value || "");
+  const btn = partsElement("savePartBtn");
+  const source = allPartsCatalog.length ? allPartsCatalog : Array.from(partsById.values());
+  const match =
+    name &&
+    source.find(
+      (p) =>
+        Number(p.id) !== id &&
+        String(p.part_name || "").trim().toLowerCase() === name &&
+        String(p.location_id || "") === locId,
+    );
+  if (match) {
+    const locLabel = match.location_name || "Unassigned";
+    partsError(
+      "partFormError",
+      `Duplicate detected: "${match.part_name}" already exists at ${locLabel}. Edit the existing part instead or select a different location.`,
+    );
+    if (btn) btn.disabled = true;
+    return true;
+  }
+  const errEl = partsElement("partFormError");
+  if (errEl && errEl.textContent.startsWith("Duplicate detected:")) {
+    partsError("partFormError", "");
+  }
+  if (btn && !savingPart) btn.disabled = false;
+  return false;
 }
 
 function openAddPart() {
@@ -281,6 +326,7 @@ function openAddPart() {
   partsElement("partLocationHint").textContent = "Choose where this stock is kept.";
   partsElement("partModalTitle").textContent = "Add Part";
   partsError("partFormError", "");
+  partsElement("savePartBtn").disabled = false;
   partsModal.show();
 }
 
@@ -302,12 +348,14 @@ async function openEditPart(id) {
       : "Choose where this stock is kept.";
   partsElement("partModalTitle").textContent = "Edit Part";
   partsError("partFormError", "");
+  checkPartDuplicate();
   partsModal.show();
 }
 
 async function savePart(event) {
   event.preventDefault();
   if (savingPart || !partsCanEdit()) return;
+  if (checkPartDuplicate()) return;
   const form = partsElement("partForm");
   if (!form.reportValidity()) return;
   const id = partsElement("partId").value;
@@ -337,7 +385,7 @@ async function savePart(event) {
     partsError("partFormError", partsFailure(err));
   } finally {
     savingPart = false;
-    partsElement("savePartBtn").disabled = false;
+    checkPartDuplicate();
   }
 }
 

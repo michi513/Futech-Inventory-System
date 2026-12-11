@@ -46,7 +46,8 @@
   const orientationLabels = {
     landscape: "Landscape",
     portrait: "Portrait",
-    both: "Landscape / Portrait",
+    both: "Convertible (Landscape / Portrait)",
+    convertible: "Convertible (Landscape / Portrait)",
   };
   const ioLabels = {
     indoor: "Indoor",

@@ -664,8 +664,9 @@
       return b.id - a.id;
     });
     const statusSortedOpen = [...openRepairs].sort((a, b) => {
-      const aPri = a.repair_status === "in_progress" ? 0 : 1;
-      const bPri = b.repair_status === "in_progress" ? 0 : 1;
+      const rank = { in_progress: 0, waiting_parts: 1, waiting_quotation: 2, queued: 3 };
+      const aPri = rank[a.repair_status] ?? 9;
+      const bPri = rank[b.repair_status] ?? 9;
       if (aPri !== bPri) return aPri - bPri;
       return (
         new Date(b.reported_at || 0).getTime() -
@@ -710,6 +711,8 @@
       warranty_expiry: u.warranty_expiry,
       created_at: fmtManila(u.created_at),
       updated_at: fmtManila(u.updated_at),
+      archived_at: fmtManila(u.archived_at),
+      archive_reason: u.archive_reason || null,
       model_name: model.model_name || null,
       screen_size: model.screen_size || null,
       screen_displays: model.screen_displays || null,
@@ -737,6 +740,7 @@
       open_repairs: openRepairs.length,
       last_repaired: fmtManila(lastRepaired),
       current_issue: openRepairs[0] ? openRepairs[0].issue_description : null,
+      active_repair_id: statusSortedOpen[0] ? statusSortedOpen[0].id : null,
       repair_status: statusSortedOpen[0]
         ? statusSortedOpen[0].repair_status
         : null,
@@ -932,6 +936,30 @@
       await requireSessionUser(["admin", "staff"]);
       const input = await parseBody(options);
       const action = params.get("action") || "";
+
+      if (method === "POST" && action === "retire") {
+        await requireSessionUser(["admin"]);
+        const { data, error } = await sb.rpc("retire_screen", {
+          p_input: input,
+        });
+        if (error) {
+          const mapped = mapDbError(error);
+          return jsonResponse(mapped.status, { success: false, error: mapped.error });
+        }
+        return jsonResponse(200, { success: true, ...(data || {}) });
+      }
+
+      if (method === "POST" && action === "restore") {
+        await requireSessionUser(["admin"]);
+        const { data, error } = await sb.rpc("restore_retired_screen", {
+          p_input: input,
+        });
+        if (error) {
+          const mapped = mapDbError(error);
+          return jsonResponse(mapped.status, { success: false, error: mapped.error });
+        }
+        return jsonResponse(200, { success: true, ...(data || {}) });
+      }
 
       if (method === "POST" && action === "batch") {
         const { data, error } = await sb.rpc("save_screen_batch", {
@@ -1821,6 +1849,8 @@
         "transfer",
         "pullout",
         "return_customer",
+        "screen_retired",
+        "screen_restored",
         "legacy_movement",
       ]);
     } else if (filter === "rentals") {

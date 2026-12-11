@@ -584,6 +584,9 @@
     };
 
     const activeRepairCount =
+      (isActiveAlert("queued", repairs.queued)
+        ? Number(repairs.queued || 0)
+        : 0) +
       (isActiveAlert("waiting_quotation", repairs.waiting_quotation)
         ? Number(repairs.waiting_quotation || 0)
         : 0) +
@@ -617,6 +620,16 @@
     setSidebarBadge("parts", activeLowParts, "warn");
 
     const items = [];
+    if (isActiveAlert("queued", repairs.queued)) {
+      items.push({
+        key: "queued",
+        sig: sigs.queued || String(repairs.queued),
+        count: Number(repairs.queued),
+        href: "repairs.html?status=queued",
+        tone: "warn",
+        title: `${repairs.queued} repair${repairs.queued === 1 ? "" : "s"} queued for repair`,
+      });
+    }
     if (isActiveAlert("waiting_quotation", repairs.waiting_quotation)) {
       items.push({
         key: "waiting_quotation",
